@@ -1,0 +1,866 @@
+{
+  "updatedAt": "2026-12-07T21:52:13.982Z",
+  "createdAt": "2026-12-07T21:38:56.993Z",
+  "id": "C7KlkGM5tHa0EpX2",
+  "name": "Job Scout · Main Ingestion",
+  "description": "Twice-daily NRW/Remote job ingestion orchestrator: reads config, runs BA adapter, pre-filters & upserts jobs, scores up to MAX_LLM_EVALS_PER_RUN in non-seed mode, and sends Telegram alerts.",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "0bf2b397-a8a3-4db2-9cfd-bf529be203e8",
+      "name": "Twice Daily Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        224
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7,
+              "triggerAtMinute": 10
+            },
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 18,
+              "triggerAtMinute": 40
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "67085cfb-065f-4849-9636-f7f6ffc8b755",
+      "name": "Cron Jitter 0-20m",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        336
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $execution.mode === \"production\" ? Math.floor(Math.random() * 1200) : 0 }}",
+        "unit": "seconds"
+      },
+      "webhookId": "d1e772b4-36b4-4eb7-86a4-1c62eef8230d"
+    },
+    {
+      "id": "2f7f7131-a291-4feb-b491-5ef2ec7c1e8d",
+      "name": "Read candidate_profile.json",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        496,
+        336
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/data/config/candidate_profile.json",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      }
+    },
+    {
+      "id": "ec071d90-3086-4d60-a620-5b6ea71022cd",
+      "name": "Parse Profile JSON",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        336
+      ],
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data"
+      }
+    },
+    {
+      "id": "178269f9-e06f-4a9a-840d-b37cd13b1806",
+      "name": "Read sources.json",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        944,
+        336
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/data/config/sources.json",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      }
+    },
+    {
+      "id": "2338d1e7-0a1c-40b6-8f97-1a53fc2fc626",
+      "name": "Parse Sources JSON",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        1168,
+        336
+      ],
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data"
+      }
+    },
+    {
+      "id": "226ec79b-8189-4878-95bd-95fdb3edcfaa",
+      "name": "Start source_runs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1392,
+        336
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "INSERT INTO source_runs (source, status) VALUES ('ba', 'running') RETURNING id AS run_id;"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "axLgoDv3pGJYAelk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "65d0ef23-cd66-40eb-a6b5-37ac23fba23a",
+      "name": "Run BA Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        224
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "sEsWVdx369L8MzMn"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "searches": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).ba.searches }}",
+            "size": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).ba.size }}",
+            "max_pages": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).ba.max_pages }}",
+            "veroeffentlichtseit": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).ba.veroeffentlichtseit }}"
+          },
+          "schema": [
+            {
+              "id": "searches",
+              "displayName": "searches",
+              "type": "array",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "size",
+              "displayName": "size",
+              "type": "number",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "max_pages",
+              "displayName": "max_pages",
+              "type": "number",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "veroeffentlichtseit",
+              "displayName": "veroeffentlichtseit",
+              "type": "number",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f955b075-5207-4f88-8d2a-0d653774f6b1",
+      "name": "Pre-Filter & Classify Postings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        224
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const summary = $input.first().json || {};\nconst postings = Array.isArray(summary.postings) ? summary.postings : [];\nconst seedMode = String($env.SEED_MODE || 'true').toLowerCase() === 'true';\n\nconst staticData = $getWorkflowStaticData('global');\nstaticData.runId = $('Start source_runs').first().json.run_id;\nstaticData.fetchedCount = Number(summary.fetched_count || 0);\nstaticData.httpErrorCount = Number(summary.http_error_count || 0);\nstaticData.newCount = 0;\nstaticData.filteredCount = 0;\nstaticData.duplicateCount = 0;\nstaticData.scoredCount = 0;\nstaticData.notifiedCount = 0;\nstaticData.notifiedIds = [];\nstaticData.dismissedIds = [];\nstaticData.seedMode = seedMode;\n\nif (postings.length === 0) {\n  return [{ json: { _empty: true } }];\n}\n\nconst out = [];\nfor (const p of postings) {\n  const title = String(p.title || '');\n  const desc = String(p.description_raw || '');\n  const nrwOrRemote = p.region === 'NORDRHEIN_WESTFALEN' || /remote|homeoffice|mobiles arbeiten/i.test(title + ' ' + desc);\n  const roleMatch = /(werkstudent|working student|junior|trainee|einsteiger|absolvent)/i.test(title) &&\n    !/\\b(senior|lead|principal|head of|ausbildung|pflichtpraktikum)\\b/i.test(title);\n  const partnerStub = Boolean(p.partner_url) && desc.trim().length < 300;\n\n  let status = seedMode ? 'baseline_indexed' : 'discovered';\n  let filterReason = null;\n  if (!nrwOrRemote) {\n    status = 'filtered_out';\n    filterReason = 'location_outside_nrw_and_not_remote';\n  } else if (!roleMatch) {\n    status = 'filtered_out';\n    filterReason = 'role_tier_mismatch';\n  } else if (partnerStub) {\n    status = 'filtered_out';\n    filterReason = 'METADATA_ONLY';\n  }\n\n  out.push({\n    json: {\n      _empty: false,\n      source: p.source,\n      external_id: p.external_id,\n      canonical_url: p.canonical_url,\n      company_name: p.company_name,\n      title: p.title,\n      city: p.city,\n      work_mode: p.work_mode_hint,\n      raw_location: p.raw_location,\n      sanitized_markdown: status === 'filtered_out' ? null : desc,\n      status,\n      filter_reason: filterReason,\n      description_raw: desc\n    }\n  });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "8ed9c253-0422-45da-bb6d-40b3370d0ccd",
+      "name": "Any New Postings?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1200,
+        224
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-postings",
+              "leftValue": "={{ $json._empty }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1cd71ba9-3595-42f4-a24e-734fc4b59fb6",
+      "name": "Upsert Job in Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1424,
+        144
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT job_id, outcome FROM jobscout_upsert_job($1::jsonb);",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ source: $json.source, external_id: $json.external_id, canonical_url: $json.canonical_url, company_name: $json.company_name, title: $json.title, city: $json.city, work_mode: $json.work_mode, raw_location: $json.raw_location, sanitized_markdown: $json.sanitized_markdown, status: $json.status, filter_reason: $json.filter_reason }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "axLgoDv3pGJYAelk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "6695c538-de66-46b9-96ef-61637ecc7cff",
+      "name": "Filter Jobs For Scoring",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1648,
+        144
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst profileRaw = $('Parse Profile JSON').first().json;\nconst profile = profileRaw.data || profileRaw;\nconst preItems = $('Pre-Filter & Classify Postings').all();\nconst upsertItems = $input.all();\n\nconst toScore = [];\nfor (let i = 0; i < upsertItems.length; i++) {\n  const u = upsertItems[i].json || {};\n  const p = preItems[i]?.json || {};\n  if (u.outcome === 'l2_duplicate') {\n    staticData.duplicateCount = (staticData.duplicateCount || 0) + 1;\n    continue;\n  }\n  if (u.outcome === 'seen') {\n    continue;\n  }\n  if (u.outcome === 'inserted') {\n    staticData.newCount = (staticData.newCount || 0) + 1;\n    if (p.status === 'filtered_out') {\n      staticData.filteredCount = (staticData.filteredCount || 0) + 1;\n      continue;\n    }\n    if (p.status === 'discovered' && !staticData.seedMode) {\n      toScore.push({\n        json: {\n          _skip_score: false,\n          job_id: Number(u.job_id),\n          source: p.source,\n          external_id: p.external_id,\n          title: p.title,\n          company_name: p.company_name,\n          city: p.city || '',\n          canonical_url: p.canonical_url,\n          description_raw: p.description_raw,\n          candidate_profile: profile\n        }\n      });\n    }\n  }\n}\n\nif (toScore.length === 0) {\n  return [{ json: { _skip_score: true } }];\n}\nreturn toScore;"
+      }
+    },
+    {
+      "id": "3ccaeb35-916f-4fcb-bd3e-7288498e50ca",
+      "name": "Any Jobs to Score?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1872,
+        144
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-score-jobs",
+              "leftValue": "={{ $json._skip_score }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9f92b26e-7c49-450a-b667-404be0e1d88b",
+      "name": "Update Statuses & Finish Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        3216,
+        224
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH u_notified AS (\n  UPDATE jobs SET status = 'notified'\n  WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text($1::jsonb)::bigint))\n),\nu_dismissed AS (\n  UPDATE jobs SET status = 'dismissed_low_score'\n  WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint))\n)\nUPDATE source_runs\nSET finished_at = now(),\n    status = 'completed',\n    fetched_count = $3,\n    new_count = $4,\n    filtered_count = $5,\n    duplicate_count = $6,\n    scored_count = $7,\n    notified_count = $8,\n    http_error_count = $9\nWHERE id = $10\nRETURNING id, status, fetched_count, new_count, filtered_count, duplicate_count, scored_count, notified_count, http_error_count;",
+        "options": {
+          "queryReplacement": "={{ [ $json.notified_ids_json, $json.dismissed_ids_json, $json.fetched_count, $json.new_count, $json.filtered_count, $json.duplicate_count, $json.scored_count, $json.notified_count, $json.http_error_count, $json.run_id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "axLgoDv3pGJYAelk",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "bb364e04-fbcc-4e8a-81d4-49ba53df553b",
+      "name": "Cap LLM Evals Per Run",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        2096,
+        80
+      ],
+      "parameters": {
+        "maxItems": "={{ Number($env.MAX_LLM_EVALS_PER_RUN || 40) }}",
+        "keep": "firstItems"
+      }
+    },
+    {
+      "id": "0bdb0f34-577c-4fa4-9765-ddf62d5842a6",
+      "name": "Score Job via LLM",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2320,
+        80
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SOr0qEUUm7yWmSNm"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_id": "={{ $json.job_id }}",
+            "source": "={{ $json.source }}",
+            "external_id": "={{ $json.external_id }}",
+            "title": "={{ $json.title }}",
+            "company_name": "={{ $json.company_name }}",
+            "city": "={{ $json.city }}",
+            "canonical_url": "={{ $json.canonical_url }}",
+            "description_raw": "={{ $json.description_raw }}",
+            "candidate_profile": "={{ $json.candidate_profile }}"
+          },
+          "schema": [
+            {
+              "id": "job_id",
+              "displayName": "job_id",
+              "type": "number",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "external_id",
+              "displayName": "external_id",
+              "type": "string",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "type": "string",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "type": "string",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "city",
+              "displayName": "city",
+              "type": "string",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "canonical_url",
+              "displayName": "canonical_url",
+              "type": "string",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "description_raw",
+              "displayName": "description_raw",
+              "type": "string",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            },
+            {
+              "id": "candidate_profile",
+              "displayName": "candidate_profile",
+              "type": "object",
+              "defaultMatch": false,
+              "display": true,
+              "required": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e8ac2a01-d0d4-4013-bfb6-658ba721170c",
+      "name": "Format Telegram Alerts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2544,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst minScore = Number($env.ALERT_MIN_SCORE ?? 75);\nconst matches = [];\nconst dismissedIds = [];\nlet scoredCount = 0;\n\nfunction esc(s) {\n  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (!r.ok) continue;\n  scoredCount++;\n  if (r.eligible === true && Number(r.fit_score) >= minScore) {\n    matches.push(r);\n  } else {\n    dismissedIds.push(Number(r.job_id));\n  }\n}\n\nmatches.sort((a, b) => Number(b.fit_score) - Number(a.fit_score));\nstaticData.scoredCount = scoredCount;\nstaticData.notifiedCount = matches.length;\nstaticData.notifiedIds = matches.map((m) => Number(m.job_id));\nstaticData.dismissedIds = dismissedIds;\n\nif (matches.length === 0) {\n  return [{ json: { _no_alerts: true } }];\n}\n\nif (matches.length > 5) {\n  const lines = [`<b>Job Scout Digest (${matches.length} matches &gt;= ${minScore})</b>\\n`];\n  for (const m of matches.slice(0, 15)) {\n    lines.push(`• [#${m.job_id}] <b>${esc(m.title)}</b> — ${esc(m.company)} (${esc(m.city || 'NRW/Remote')}) · <b>${m.fit_score}</b> (${m.recommendation})\\n  ${m.url} · /analyze ${m.job_id}`);\n  }\n  return [{ json: { _no_alerts: false, text: lines.join('\\n') } }];\n}\n\nreturn matches.map((m) => ({\n  json: {\n    _no_alerts: false,\n    text: [\n      `[#${m.job_id}] <b>${esc(m.title)}</b> — ${esc(m.company)} (${esc(m.city || 'NRW/Remote')})`,\n      `Score <b>${m.fit_score}</b> · ${m.recommendation}`,\n      esc(m.summary),\n      `+ ${(m.matched || []).slice(0, 6).map(esc).join(', ') || '—'} / − ${(m.missing || []).slice(0, 6).map(esc).join(', ') || '—'}`,\n      m.url,\n      `/analyze ${m.job_id}`\n    ].join('\\n')\n  }\n}));"
+      }
+    },
+    {
+      "id": "6cb9f296-2145-4269-a853-8cada6d6e7ed",
+      "name": "Any Alerts to Send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2768,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-alerts",
+              "leftValue": "={{ $json._no_alerts }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "546056c2-dcf6-4904-93f4-3a6b025749a3",
+      "name": "Send Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2992,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.TELEGRAM_ALLOWED_USER_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "webhookId": "8f85abe7-fc08-4775-8111-0823d45f9fe3",
+      "credentials": {
+        "telegramApi": {
+          "id": "oYK7lqpszFexIwz1",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "id": "bcc0ab94-d1ef-42e9-b315-0e09ab311592",
+      "name": "Prepare Run Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3000,
+        224
+      ],
+      "parameters": {
+        "jsCode": "const s = $getWorkflowStaticData('global');\nreturn [{\n  json: {\n    notified_ids_json: JSON.stringify(s.notifiedIds || []),\n    dismissed_ids_json: JSON.stringify(s.dismissedIds || []),\n    fetched_count: Number(s.fetchedCount || 0),\n    new_count: Number(s.newCount || 0),\n    filtered_count: Number(s.filteredCount || 0),\n    duplicate_count: Number(s.duplicateCount || 0),\n    scored_count: Number(s.scoredCount || 0),\n    notified_count: Number(s.notifiedCount || 0),\n    http_error_count: Number(s.httpErrorCount || 0),\n    run_id: Number(s.runId)\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    }
+  ],
+  "connections": {
+    "Twice Daily Schedule": {
+      "main": [
+        [
+          {
+            "node": "Cron Jitter 0-20m",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cron Jitter 0-20m": {
+      "main": [
+        [
+          {
+            "node": "Read candidate_profile.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read candidate_profile.json": {
+      "main": [
+        [
+          {
+            "node": "Parse Profile JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Profile JSON": {
+      "main": [
+        [
+          {
+            "node": "Read sources.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read sources.json": {
+      "main": [
+        [
+          {
+            "node": "Parse Sources JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Sources JSON": {
+      "main": [
+        [
+          {
+            "node": "Start source_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start source_runs": {
+      "main": [
+        [
+          {
+            "node": "Run BA Adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run BA Adapter": {
+      "main": [
+        [
+          {
+            "node": "Pre-Filter & Classify Postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pre-Filter & Classify Postings": {
+      "main": [
+        [
+          {
+            "node": "Any New Postings?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any New Postings?": {
+      "main": [
+        [
+          {
+            "node": "Upsert Job in Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Run Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Job in Postgres": {
+      "main": [
+        [
+          {
+            "node": "Filter Jobs For Scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Jobs For Scoring": {
+      "main": [
+        [
+          {
+            "node": "Any Jobs to Score?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Jobs to Score?": {
+      "main": [
+        [
+          {
+            "node": "Cap LLM Evals Per Run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Run Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cap LLM Evals Per Run": {
+      "main": [
+        [
+          {
+            "node": "Score Job via LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Job via LLM": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Telegram Alerts": {
+      "main": [
+        [
+          {
+            "node": "Any Alerts to Send?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Alerts to Send?": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Run Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Telegram Alert": {
+      "main": [
+        [
+          {
+            "node": "Prepare Run Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Run Summary": {
+      "main": [
+        [
+          {
+            "node": "Update Statuses & Finish Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Berlin",
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "g6qa4e5XqLAKtO9R"
+  },
+  "staticData": {
+    "node:Twice Daily Schedule": {
+      "recurrenceRules": [
+        null,
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null,
+        null
+      ]
+    }
+  },
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [
+    {
+      "id": "d16c7f73-55ec-44ad-8a6a-a0237cab61d3",
+      "name": "Config & Run Init",
+      "nodeIds": [
+        "67085cfb-065f-4849-9636-f7f6ffc8b755",
+        "2f7f7131-a291-4feb-b491-5ef2ec7c1e8d",
+        "ec071d90-3086-4d60-a620-5b6ea71022cd",
+        "178269f9-e06f-4a9a-840d-b37cd13b1806",
+        "2338d1e7-0a1c-40b6-8f97-1a53fc2fc626",
+        "226ec79b-8189-4878-95bd-95fdb3edcfaa"
+      ],
+      "description": "Applies cron jitter, loads candidate_profile.json & sources.json, and opens a source_runs row"
+    }
+  ],
+  "versionId": "f3b36007-952b-4a86-9c3b-a97293893a15",
+  "activeVersionId": "f3b36007-952b-4a86-9c3b-a97293893a15",
+  "versionCounter": 5,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [
+    {
+      "updatedAt": "2026-12-07T21:34:48.352Z",
+      "createdAt": "2026-12-07T21:34:48.352Z",
+      "id": "WaTKbRzSAnNnqQSR",
+      "name": "jobscout"
+    }
+  ],
+  "shared": [
+    {
+      "updatedAt": "2026-12-07T21:38:56.998Z",
+      "createdAt": "2026-12-07T21:38:56.998Z",
+      "role": "workflow:owner",
+      "workflowId": "C7KlkGM5tHa0EpX2",
+      "projectId": "8Xb34z0HHuIhvCV3",
+      "project": {
+        "updatedAt": "2026-12-07T21:08:49.638Z",
+        "createdAt": "2026-12-07T20:52:01.679Z",
+        "id": "8Xb34z0HHuIhvCV3",
+        "name": "Ayoub Jebali <ayoub.jebali.2@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "5d5b1e75-09cf-448c-b3e8-d9c028e067ed"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "v1.0 Stage C verified",
+    "description": "Stage C verified: twice-daily schedule (07:10 & 18:40 Europe/Berlin), production-only cron jitter, BA ingestion, L1 dedup, LLM scoring cap, Telegram alerts, source_runs tracking."
+  }
+}

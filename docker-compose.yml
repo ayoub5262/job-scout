@@ -45,7 +45,7 @@ services:
       ALERT_MIN_SCORE: ${ALERT_MIN_SCORE:-75}
       TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://chat.kiconnect.nrw/api/v1}
-      LLM_MODEL_BATCH: ${LLM_MODEL_BATCH:-Qwen3.8-27B}
+      LLM_MODEL_BATCH: ${LLM_MODEL_BATCH:-qwen3.8-27b}
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       N8N_RESTRICT_FILE_ACCESS_TO: /data/config
       NODE_FUNCTION_ALLOW_BUILTIN: crypto

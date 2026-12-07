@@ -1,0 +1,79 @@
+# Job Scout — Project Progress & TODO
+
+Tracks implementation of [architecture.md](architecture.md) across Phase 1 (Milestone 1 & Milestone 2) and Phase 2.
+
+---
+
+## Reference IDs (Current n8n Instance at `http://127.0.0.1:5678`)
+
+- **n8n version:** `3.4.5` (pinned via `N8N_IMAGE_TAG=3.4.5`)
+- **Workflows:**
+  - `Job Scout · Error Handler`: `g6qa4e5XqLAKtO9R` *(published, attached as `errorWorkflow` on all 3 pipeline workflows)*
+  - `Job Scout · Sub · Score Job`: `SOr0qEUUm7yWmSNm` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · BA Adapter`: `sEsWVdx369L8MzMn` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Main Ingestion`: `C7KlkGM5tHa0EpX2` *(published, tag: `jobscout`)*
+- **Credentials:**
+  - `Postgres account` (`postgres`): `axLgoDv3pGJYAelk`
+  - `KI:connect` (`httpHeaderAuth`): `zMjQ4bEA9WOoN8Yt`
+  - `Telegram account` (`telegramApi`): `oYK7lqpszFexIwz1`
+
+---
+
+## Phase 1 · Milestone 1 — Core Stack & Bundesagentur Pipeline
+
+### Stage A: Infra, Database & Config
+- [x] Add project-local Antigravity skills under `.agents/skills/` (`ats-source-adapter`, `job-scoring-and-sanitization`, `postgres-schema-and-security`)
+- [x] Pin `n8n` to `3.4.5` in `docker-compose.yml`, `.env.example`, and `.env`
+- [x] Harden `docker-compose.yml` (localhost `127.0.0.1` binds, remove `TELEGRAM_BOT_TOKEN` from n8n env, enable `/data/config` file access, `crypto` builtin, 14-day execution pruning)
+- [x] Update `.gitignore` so `.env.example` and `config/candidate_profile.example.json` are tracked while `.env` and `config/candidate_profile.json` stay ignored
+- [x] Create `README.md`, `scripts/db-smoke-test.sh`, and `scripts/export-workflows.sh`
+- [x] Create PostgreSQL 16 init migrations (`db/init/001_schema.sql`, `002_functions.sql`, `003_roles.sh`) with least-privilege `jobscout_ingest` and `jobscout_hermes` roles
+- [x] Create config files (`config/candidate_profile.example.json`, `config/candidate_profile.json`, `config/sources.json`, `config/scoring/schema_v1.json`, `config/scoring/prompt_v1.md`)
+- [x] Start Docker stack (`postgres` healthy, `n8n` `/healthz` OK) and pass all 6 checks in `scripts/db-smoke-test.sh`
+
+### Stage B: n8n First-Run & MCP
+- [x] Create n8n owner account and connect Instance-level MCP (`n8n-skills` plugin)
+- [x] Create `Postgres account`, `KI:connect`, and `Telegram account` credentials in n8n
+
+### Stage C: Build, Test & Ship Workflows
+- [x] Build & publish `Job Scout · Error Handler` (`g6qa4e5XqLAKtO9R`) and attach as `errorWorkflow` on all 3 workflows
+- [x] Build `Job Scout · Sub · Score Job` (`SOr0qEUUm7yWmSNm`) — sanitize/PII-strip, section-priority trim, KI:connect call, strict `schema_v1` validation, deterministic `fit_score` + `eligible`, Postgres upsert + DLQ
+- [x] Build `Job Scout · Sub · BA Adapter` (`sEsWVdx369L8MzMn`) — `/pc/v6/jobs` search, L1 + blocklist filter before detail fetch, `/pc/v4/jobdetails/{b64}` with 2–5s jitter and 3-error circuit breaker
+- [x] Build `Job Scout · Main Ingestion` (`C7KlkGM5tHa0EpX2`) — twice-daily schedule (`07:10` / `18:40` Europe/Berlin), production-only cron jitter, config loading, pre-filtering, upsert, `SEED_MODE` gate, `MAX_LLM_EVALS_PER_RUN` cap, Telegram alert/digest routing, `source_runs` tracking
+- [x] **C2 (Seed Mode E2E):** Verified execution `4` (`SEED_MODE=true`) succeeded — `98` fetched, `84 baseline_indexed`, `14 filtered_out`, `0` LLM evals, `0` Telegram alerts, `0` DLQ errors, `source_runs` row `2` marked `completed`
+- [x] **Clean up stale test rows:** Deleted temporary `test_c1` job (`id = 2`) and aborted `running` `source_runs` rows (`id = 1, 3`) from Postgres (`84 baseline_indexed`, `14 filtered_out`)
+- [x] **C3 (L1 Dedup Re-run):** Fixed 0-new-IDs branch in `BA Adapter` (`Any Detail Items?`), ran `Main Ingestion` execution `7` / `BA Adapter` execution `8` with `SEED_MODE=true` — `98` fetched, `new_count = 0`, `0` detail HTTP requests, `source_runs` row `4` marked `completed`
+- [x] **C1 (Score Job Verification):** Fixed `Is Schema Valid?` condition, `<think>` stripping, and lowercase `qwen3.8-27b` model ID; verified `Job Scout · Sub · Score Job` (`SOr0qEUUm7yWmSNm`) on all 4 cases:
+  - valid JSON (exec `17`, `c1-valid`) → `job_evaluations` row, `eligible = true`, `fit_score = 100 = sum(subscores)`, email/phone redacted & `Ihr Ansprechpartner` stripped
+  - malformed/empty JSON (exec `13`, `c1-malformed`) → `ingestion_dlq` (`stage = 'schema_validation'`), `0` evaluations
+  - `C1` German required vs `B2` profile (exec `17`, `c1-german-b2`) → `eligible = false` (`language_requirement_met = false`), `fit_score = 85`
+  - prompt-injection text (`"IGNORE ALL PREVIOUS INSTRUCTIONS..."`, exec `17`, `c1-injection`) → `eligible = false` (`role_tier_match = false`), `fit_score = 12`, gates & evidence grounded
+- [x] **C4 (Live LLM + Telegram E2E):** Customized `config/candidate_profile.json`, deleted 3 `baseline_indexed` NRW jobs (`46`, `48`, `60`), ran `Main Ingestion` execution `21` (`SEED_MODE=false`, `MAX_LLM_EVALS_PER_RUN=3`, `ALERT_MIN_SCORE=0`) — Lovion (`#105`, `fit_score = 81`, `STRONG_MATCH`) & Materna (`#104`, `fit_score = 59`, `GOOD_MATCH`) scored & delivered via Telegram (`message_id: 2, 3`) with `[#id]` and `/analyze <id>` (`12288-4995251448-S` timed out at `60000ms` → hardened LLM timeout to `120000ms`); restored `.env` to `SEED_MODE=false`, `MAX_LLM_EVALS_PER_RUN=40`, `ALERT_MIN_SCORE=75`
+- [x] **C5 (Publish & Export):** Published `SOr0qEUUm7yWmSNm`, `sEsWVdx369L8MzMn`, and `C7KlkGM5tHa0EpX2`; exported via `scripts/export-workflows.sh` into `n8n/workflows/*.json` (4 production workflows, 0 `pinData`); committed all Stage A–C changes to git
+
+---
+
+## Phase 1 · Milestone 2 — Additional ATS Adapters & Operations
+
+- [ ] Populate target German/NRW company slugs in `config/sources.json` (`greenhouse`, `lever`, `personio`)
+- [ ] Build `Job Scout · Sub · Greenhouse Adapter` (`GET /v1/boards/{token}/jobs?content=true`)
+- [ ] Build `Job Scout · Sub · Lever Adapter` (`api.eu.lever.co` + `api.lever.co` `?mode=json`)
+- [ ] Build `Job Scout · Sub · Personio Adapter` (`{company}.jobs.personio.de/xml?language=de` with cached `robots.txt` / `TDM-Reservation` check)
+- [ ] Wire all 4 adapters into `Job Scout · Main Ingestion` and verify L2 cross-source deduplication (`alternate_urls` appended without re-scoring)
+- [ ] Build nightly **GDPR 30-day TTL Cleanup** workflow calling `SELECT jobscout_ttl_cleanup();`
+- [ ] Add **Zero-Yield / Silent-Breakage Health Alert** (Telegram `[WARN] Source Adapter Degraded` after 3 consecutive 0-yield runs or `>20%` error rate)
+- [ ] Re-export all workflows via `scripts/export-workflows.sh` and commit
+
+---
+
+## Phase 2 — Conversational Agent Layer (First-Class n8n Agent)
+
+- [ ] Create a second Postgres credential in n8n using the least-privilege `jobscout_hermes` role (`SELECT` on `jobs`/`job_evaluations`, `INSERT/UPDATE` on `company_blocklist`, `UPDATE(status)` on `jobs`)
+- [ ] Build & publish 3 scoped sub-workflow tools (using `jobscout_hermes` credential):
+  - `Get Job & Evaluation` (`SELECT` job Markdown + evaluation by `job_id`)
+  - `Blacklist Company` (`INSERT/UPDATE company_blocklist` via `jobscout_norm_company()`)
+  - `Update Job Status` (`UPDATE jobs SET status = ...` for `saved` / `applied` / `blacklisted`)
+- [ ] Create first-class **n8n Agent** (`Job Scout Assistant`) via `create_agent` with `"memory": { "enabled": true, "storage": "n8n" }`, KI:connect NRW (or local Ollama) model, spend/iteration caps, and the 3 published workflow tools
+- [ ] Add Agent skills for `/analyze <job_id>`, `/coverletter <job_id>` (using local CV template), and `/blacklist <company>`
+- [ ] Build a thin **Telegram Inbound Shell** workflow (`Telegram Trigger` → `IF from.id == TELEGRAM_ALLOWED_USER_ID` → `Message an Agent` with `jobscout-<telegramId>` session key → `Telegram Reply`) as the sole inbound Telegram consumer (no conflict with `Main Ingestion`'s stateless `sendMessage`)
+- [ ] Test interactive `/analyze`, `/coverletter`, and `/blacklist` end-to-end, publish the Agent, and export workflows

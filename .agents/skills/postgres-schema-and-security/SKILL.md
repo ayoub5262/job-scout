@@ -38,11 +38,10 @@ Compute before LLM scoring over active jobs seen in the last 30 days:
 ## 4. Least-Privilege Roles & Network Hardening
 
 - **`jobscout_ingest` (`n8n`):** Read/write on `jobs`, `job_evaluations`, `ingestion_dlq`, `source_runs`; read on `company_blocklist`. No superuser or DDL privileges.
-- **`jobscout_hermes` (Phase 2 Postgres MCP):** `SELECT` on `jobs` and `job_evaluations`; `INSERT`/`UPDATE` restricted strictly to `company_blocklist` and user application notes/status. No `DROP`/`DELETE`/`TRUNCATE`.
+- **`jobscout_hermes` (Phase 2 n8n Agent tools):** `SELECT` on `jobs` and `job_evaluations`; `UPDATE (status)` on `jobs`; `INSERT`/`UPDATE` restricted strictly to `company_blocklist`. No `DROP`/`DELETE`/`TRUNCATE`.
 - **Network & Telegram Split-Brain:**
-  - Bind PostgreSQL (`127.0.0.1:5432`), `n8n` (`127.0.0.1:5678`), and Hermes (`127.0.0.1:8644`) to localhost / internal Docker bridge only.
-  - `n8n` uses stateless `POST /sendMessage` only; `Hermes Agent` is the sole `getUpdates` / webhook consumer locked to `TELEGRAM_ALLOWED_USER_ID`.
-  - Any `n8n -> Hermes` internal webhook must validate `HMAC-SHA256` (`X-Signature`) + `X-Timestamp` (`<= 300s` replay window).
+  - Bind PostgreSQL (`127.0.0.1:5432`) and `n8n` (`127.0.0.1:5678`) to localhost / internal Docker bridge only.
+  - `Main Ingestion` uses stateless `POST /sendMessage` only; a single inbound Telegram Trigger shell workflow (locked to `TELEGRAM_ALLOWED_USER_ID`) forwards authorized turns to the Phase 2 `n8n Agent` via `Message an Agent`.
 
 ## 5. Verification
 

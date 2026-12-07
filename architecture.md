@@ -12,8 +12,8 @@ Automate the discovery, normalization, cross-source deduplication, and contextua
 
 ### 1.2 Core Architectural Principles
 
-- **Separation of Concerns:** Deterministic tasks (cron scheduling, rate limiting, XML/JSON parsing, deduplication, PII sanitization, JSON Schema validation, score arithmetic) run inside a dedicated orchestrator (`n8n`). Non-deterministic reasoning tasks are split cleanly between **zero-tool structured batch extraction** (hot path) and **conversational multi-turn assistance** (`Hermes Agent`).
-- **Shared Relational Source of Truth:** Both `n8n` and `Hermes Agent` read and mutate shared state exclusively through **PostgreSQL** (eliminating memory drift between interactive `/blacklist` commands and ingestion pre-filters).
+- **Separation of Concerns:** Deterministic tasks (cron scheduling, rate limiting, XML/JSON parsing, deduplication, PII sanitization, JSON Schema validation, score arithmetic) run inside `n8n` workflows. Non-deterministic reasoning tasks are split cleanly between **zero-tool structured batch extraction** (hot path) and **conversational multi-turn assistance** (a first-class **n8n Agent** with persistent memory and scoped workflow tools).
+- **Shared Relational Source of Truth:** Both the ingestion workflows and the interactive **n8n Agent** read and mutate shared state exclusively through **PostgreSQL** (eliminating memory drift between interactive `/blacklist` commands and ingestion pre-filters).
 - **Cost & Request Minimalism:** Apply two-stage deduplication—checking lightweight listing IDs *before* fetching detail endpoints, and checking cross-board semantic fingerprints *before* invoking paid LLM tokens.
 - **Compliance & Untrusted-Input Safety:** Consume only intentionally exposed public REST/XML feeds while respecting machine-readable Text and Data Mining opt-outs (`§ 44b Abs. 3 UrhG`), isolating untrusted job text against indirect prompt injection, and keeping personal candidate identifiers out of third-party LLM prompts.
 
@@ -62,14 +62,14 @@ Automate the discovery, normalization, cross-source deduplication, and contextua
 |  3. Alert Router: IF all hard_gates == true AND fit_score >= 75 -> Send or Digest   |
 +------------------------------------------+------------------------------------------+
                                            |
-                                           | Telegram Bot API (HTTPS) & Postgres MCP
+                                           | Telegram Bot API (HTTPS) & Scoped DB Tools
                                            v
 +-------------------------------------------------------------------------------------+
-|                  TELEGRAM UX & HERMES AGENT (Conversational Layer)                  |
+|                  TELEGRAM UX & N8N AGENT (Conversational Layer)                     |
 |                                                                                     |
-|  - Outbound (n8n): Stateless POST /sendMessage alerts (burst-batched > 5 matches)   |
-|  - Inbound (Hermes Agent): Single getUpdates owner; queries PostgreSQL via MCP      |
-|  - Commands: /analyze <id>, /coverletter <id>, /blacklist <company> (DB-synced)     |
+|  - Outbound (Main Ingestion): Stateless POST /sendMessage (burst-batched > 5)       |
+|  - Inbound (Telegram Shell -> n8n Agent): Single listener locked to ALLOWED_USER_ID |
+|  - Persistent Memory + Scoped DB Tools: /analyze <id>, /coverletter <id>, /blacklist|
 +-------------------------------------------------------------------------------------+
 ```
 
@@ -93,12 +93,12 @@ To avoid redundant detail requests and duplicate alerts when employers syndicate
 1. **Level 1 — Source Key Check (Pre-Detail Fetch):** Canonicalize URLs by stripping tracking parameters (`utm_*`, `gh_jid`, `lever-source`, `ref`) and check `(source, external_id)` or `canonical_url_hash` against PostgreSQL. Known listings stop here with zero detail-page or LLM overhead.
 2. **Level 2 — Cross-Source Fingerprint (Pre-LLM Call):** Compute `content_fingerprint = SHA-256(normalize(company) || "|" || normalize(title) || "|" || normalize(primary_city))` over active jobs seen in the last 30 days. Normalization lowercases text, strips legal suffixes (`GmbH`, `SE`, `AG`, `Co. KG`), and removes gender markers (`(m/w/d)`, `(all genders)`). Cross-board duplicates attach their alternate URL to the existing `jobs` row without re-scoring.
 
-### 2.3 Preventing Telegram & Hermes Split-Brain
+### 2.3 Preventing Telegram Split-Brain
 
-Telegram enforces a strict **single active consumer** per bot token for `getUpdates` polling or webhooks (`HTTP 409 Conflict` if both `n8n` and `Hermes Agent` listen simultaneously):
+Telegram enforces a strict **single active consumer** per bot token for `getUpdates` polling or webhooks (`HTTP 409 Conflict` if two listeners attach simultaneously):
 
-- **Outbound Push (`n8n`):** Uses stateless `POST https://api.telegram.org/bot<TOKEN>/sendMessage` calls (which never conflict with `getUpdates`). Every alert embeds the PostgreSQL `job_id` (e.g., `[#412]`) and copy-ready commands (`/analyze 412`).
-- **Inbound Dialogue (`Hermes Agent`):** Owns the sole inbound Telegram gateway listener. Hermes connects to PostgreSQL via a **scoped Postgres MCP server**, allowing `/analyze <id>` and `/coverletter <id>` to read the exact scored record and `/blacklist <company>` to insert directly into `company_blocklist`—immediately enforced by `n8n` on the next cron cycle.
+- **Outbound Push (`Main Ingestion` workflow):** Uses stateless `POST https://api.telegram.org/bot<TOKEN>/sendMessage` calls (which never conflict with `getUpdates` or webhooks). Every alert embeds the PostgreSQL `job_id` (e.g., `[#412]`) and copy-ready commands (`/analyze 412`).
+- **Inbound Dialogue (Telegram Shell → First-Class `n8n Agent`):** A single inbound Telegram Trigger workflow gates every message on `from.id == TELEGRAM_ALLOWED_USER_ID` and forwards authorized turns to the **n8n Agent** via `Message an Agent` (with persistent n8n session memory). The Agent invokes scoped, published sub-workflow tools backed by the least-privilege `jobscout_hermes` Postgres role—so `/analyze <id>`, `/coverletter <id>`, and `/blacklist <company>` read/write PostgreSQL directly and are immediately enforced on the next ingestion cron cycle.
 
 ---
 
@@ -107,8 +107,8 @@ Telegram enforces a strict **single active consumer** per bot token for `getUpda
 | Component | Technology | Primary Role |
 | :--- | :--- | :--- |
 | **Workflow Engine** | `n8n` (Self-hosted via Docker) | Cron scheduling, source adapters, rate limiting, HTML-to-Markdown sanitization, zero-tool batch LLM calls, JSON Schema validation, outbound Telegram push. |
-| **Database** | **PostgreSQL 16** (Docker) | Single source of truth for jobs, evaluations, blocklists, and dead-letter logs. *(SQLite is omitted to avoid `SQLITE_BUSY` file-lock contention across concurrent `n8n` and `Hermes` containers.)* |
-| **Agent / Dialogue** | `Hermes Agent` (Nous Research, Optional Phase 2) | Owns inbound Telegram bot dialogue, persistent user preferences, and on-demand `/analyze` & `/coverletter` workflows via Postgres MCP + port `8644` internal webhook receiver. |
+| **Database** | **PostgreSQL 16** (Docker) | Single source of truth for jobs, evaluations, blocklists, and dead-letter logs. *(SQLite is omitted to avoid `SQLITE_BUSY` file-lock contention across concurrent ingestion and interactive agent sessions.)* |
+| **Agent / Dialogue** | **n8n Agent** (First-Class Agent in `n8n 3.4+`, Phase 2) | Handles inbound Telegram dialogue via a user-ID-gated shell workflow, persistent conversation/observational memory, spend caps, and on-demand `/analyze`, `/coverletter`, and `/blacklist` via scoped Postgres sub-workflow tools. |
 | **LLM Providers** | Tier-1 Mini/Haiku API or Local Ollama (`Qwen 2.5` / `Llama 3.3`) | **Batch tier:** Fast structured JSON extraction with zero data retention.<br>**Interactive tier:** High-reasoning model for tailored German/English cover letters and gap drill-downs. |
 | **Interface** | Telegram Bot API | Mobile push alerts, burst digests, feed-health warnings, and two-way slash commands. |
 
@@ -171,7 +171,7 @@ German job postings frequently open with 400–800 tokens of corporate boilerpla
 
 - **HTML-to-Markdown Conversion:** Preserve `<h1>`–`<h4>` headings and bullet lists while stripping `<script>`, `<style>`, `<nav>`, `<footer>`, SVG/cookie banners, and hidden DOM nodes (`display:none`, HTML comments).
 - **Section-Priority Trimming (`<= 3,000` tokens):** Retain full cleaned Markdown up to 3,000 tokens. Only when a listing exceeds 3,000 tokens, prioritize sections whose headings match task/requirement keywords (`Aufgaben`, `Profil`, `Qualifikation`, `Mitbringst`, `Requirements`, `Responsibilities`, `Tech Stack`, `Rahmenbedingungen`) over corporate intro/benefits blocks.
-- **Spend Caps:** Provider-level hard monthly spend cap (`$5–$10/mo`) + per-run `MAX_LLM_EVALS_PER_RUN = 40` circuit breaker in `n8n` + `Hermes` agent loop cap `max_iterations = 5`.
+- **Spend Caps:** Provider-level hard monthly spend cap (`$5–$10/mo`) + per-run `MAX_LLM_EVALS_PER_RUN = 40` circuit breaker in `n8n` + n8n Agent iteration/spend limits.
 
 ### 6.2 Rubric-Calibrated Output Schema & Hard Eligibility Gates
 
@@ -222,8 +222,8 @@ Unanchored `0–100` LLM scores cluster heavily around `70–85` and drift acros
 ### 6.4 Security Hardening & Prompt Injection Defense
 
 - **Indirect Prompt Injection Isolation:** Job descriptions are untrusted external inputs. Batch scoring runs with **zero tool access**, wraps job text inside `<untrusted_job_posting>...</untrusted_job_posting>` tags, and instructs the model to treat all enclosed directives as inert data.
-- **Least-Privilege Database Roles:** `n8n` connects as `jobscout_ingest`, while `Hermes Agent`'s Postgres MCP server connects as `jobscout_hermes` with `SELECT` on `jobs`/`job_evaluations` and `INSERT/UPDATE` restricted strictly to `company_blocklist` and user application notes—preventing an injected job ad read during `/analyze` from dropping tables or executing shell tools.
-- **Network & Webhook Hardening:** `n8n` (`127.0.0.1:5678`), `Hermes` (`127.0.0.1:8644`), and `PostgreSQL` (`127.0.0.1:5432`) bind exclusively to localhost / internal Docker bridge networks. Any `n8n -> Hermes` webhook call enforces HMAC-SHA256 (`X-Signature`) paired with `X-Timestamp` (`<= 300s` replay window), and Telegram handlers drop any message where `from.id != TELEGRAM_ALLOWED_USER_ID`.
+- **Least-Privilege Database Roles:** Ingestion workflows connect as `jobscout_ingest`, while the Phase 2 n8n Agent's sub-workflow tools connect as `jobscout_hermes` with `SELECT` on `jobs`/`job_evaluations`, `UPDATE (status)` on `jobs`, and `INSERT/UPDATE` restricted strictly to `company_blocklist`—preventing an injected job ad read during `/analyze` from dropping tables or modifying evaluations.
+- **Network & Access Hardening:** `n8n` (`127.0.0.1:5678`) and `PostgreSQL` (`127.0.0.1:5432`) bind exclusively to localhost / internal Docker bridge networks, secrets live only in n8n's encrypted credential store, and the inbound Telegram shell workflow drops any message where `from.id != TELEGRAM_ALLOWED_USER_ID` before invoking the Agent.
 
 ---
 
@@ -237,14 +237,15 @@ Unanchored `0–100` LLM scores cluster heavily around `70–85` and drift acros
 4. Build L2 cross-source fingerprinting, HTML-to-Markdown section-aware sanitizer, and zero-tool rubric LLM scoring node with deterministic subscore summation.
 5. Wire outbound Telegram push alerts (`eligible && fit_score >= 75`), burst digesting, 30-day TTL cleanup cron, and zero-yield health alerts.
 
-### Phase 2: Conversational Agent Layer (`Hermes Agent` + Postgres MCP)
+### Phase 2: Conversational Agent Layer (First-Class `n8n Agent`)
 
-1. Deploy `Hermes Agent` container connected to the internal Docker network (`WEBHOOK_PORT=8644`) and attach the read/scoped-write `jobscout_hermes` Postgres MCP server.
-2. Assign inbound Telegram bot polling exclusively to `Hermes Agent` (avoiding `HTTP 409 Conflict` with `n8n`'s stateless outbound alerts) locked to `TELEGRAM_ALLOWED_USER_ID`.
-3. Configure interactive skills:
+1. Create a least-privilege Postgres credential in `n8n` using `jobscout_hermes` and publish 3 scoped sub-workflow tools (`Get Job & Evaluation`, `Blacklist Company`, `Update Job Status`).
+2. Create a first-class **n8n Agent** (`Job Scout Assistant`) with persistent memory (`memory: { enabled: true, storage: "n8n" }`), KI:connect NRW (or local Ollama) model routing, spend caps, and the 3 published workflow tools.
+3. Wire a thin **Telegram Inbound Shell** workflow (`Telegram Trigger` → `IF from.id == TELEGRAM_ALLOWED_USER_ID` → `Message an Agent` → `Telegram Reply`) as the sole inbound Telegram consumer (avoiding `HTTP 409 Conflict` with `Main Ingestion`'s stateless outbound alerts).
+4. Configure interactive Agent skills:
    - `/analyze <job_id>` – Retrieve stored job Markdown + evaluation evidence from PostgreSQL and explain missing skills or interview prep topics.
-   - `/coverletter <job_id>` – Combine stored job requirements with local full CV template using a high-reasoning model to draft a tailored German or English cover letter.
-   - `/blacklist <company>` – Normalize and upsert into `company_blocklist` so future `n8n` runs skip the employer prior to detail fetching.
+   - `/coverletter <job_id>` – Combine stored job requirements with local CV template using a high-reasoning EU/local model to draft a tailored German or English cover letter.
+   - `/blacklist <company>` – Normalize via `jobscout_norm_company()` and upsert into `company_blocklist` so future `n8n` runs skip the employer prior to detail fetching.
 
 ---
 
@@ -255,6 +256,6 @@ This project demonstrates production-minded Data Engineering, Applied AI Systems
 | Domain | Highlighted Competencies |
 | :--- | :--- |
 | **Data & Workflow Engineering** | Multi-protocol ETL adapters (REST JSON, Base64 detail resolution, CDATA XML), two-stage cross-source deduplication, dead-letter queues, and zero-yield anomaly monitoring in Dockerized `n8n`. |
-| **Applied AI & Evaluation** | Rubric-calibrated LLM-as-a-judge with boolean eligibility gates, verbatim evidence grounding, strict JSON Schema enforcement, and MCP-backed conversational tool use (`Hermes Agent`). |
+| **Applied AI & Evaluation** | Rubric-calibrated LLM-as-a-judge with boolean eligibility gates, verbatim evidence grounding, strict JSON Schema enforcement, and stateful conversational tool use (first-class `n8n Agent`). |
 | **Backend & Distributed State** | PostgreSQL relational state machines, shared-DB split-brain prevention across async Telegram consumers, burst rate-limiting, and automated TTL retention jobs. |
-| **Security & EU Compliance** | Indirect prompt-injection isolation, least-privilege PostgreSQL roles, HMAC+timestamp webhook authentication, `§ 44b Abs. 3 UrhG` TDM opt-out compliance, and GDPR data-minimization controls. |
+| **Security & EU Compliance** | Indirect prompt-injection isolation, least-privilege PostgreSQL roles, encrypted credential management, `§ 44b Abs. 3 UrhG` TDM opt-out compliance, and GDPR data-minimization controls. |

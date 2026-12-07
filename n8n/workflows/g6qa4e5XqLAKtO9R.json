@@ -1,0 +1,146 @@
+{
+  "updatedAt": "2026-12-07T21:51:44.907Z",
+  "createdAt": "2026-12-07T21:33:56.826Z",
+  "id": "g6qa4e5XqLAKtO9R",
+  "name": "Job Scout · Error Handler",
+  "description": "Global error workflow for Job Scout pipelines. Logs unhandled workflow failures to PostgreSQL ingestion_dlq and sends a concise Telegram warning.",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "4a0ac3d6-ad10-4fad-a8eb-f9e0a5d3df84",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a2a15197-53be-458d-8916-fe88973d9258",
+      "name": "Insert Error Into DLQ",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "INSERT INTO ingestion_dlq (source, external_id, stage, error_message, raw_excerpt) VALUES ($1, $2, $3, $4, $5);",
+        "options": {
+          "queryReplacement": "={{ [ $json.workflow?.name || \"unknown\", String($json.execution?.id || \"\"), /fetch|http/i.test($json.execution?.lastNodeExecuted || \"\") ? \"fetch\" : /parse|sanitize/i.test($json.execution?.lastNodeExecuted || \"\") ? \"parse\" : /llm|score|kiconnect/i.test($json.execution?.lastNodeExecuted || \"\") ? \"llm\" : /schema|validate/i.test($json.execution?.lastNodeExecuted || \"\") ? \"schema_validation\" : \"persist\", $json.execution?.error?.message || \"Unknown workflow error\", String($json.execution?.error?.stack || \"\").slice(0, 1500) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "axLgoDv3pGJYAelk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "9f574ed7-fbe3-4192-8fb3-6e19a85afd57",
+      "name": "Send Telegram Warning",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.TELEGRAM_ALLOWED_USER_ID }}",
+        "text": "={{ \"[WARN] Workflow failed: \" + ($(\"On Workflow Error\").first().json.workflow?.name || \"unknown\") + \" · \" + ($(\"On Workflow Error\").first().json.execution?.lastNodeExecuted || \"unknown\") + \" · \" + ($(\"On Workflow Error\").first().json.execution?.error?.message || \"unknown error\") }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "cf00920e-a994-4ab3-9a0e-2cf6560d46ef",
+      "credentials": {
+        "telegramApi": {
+          "id": "oYK7lqpszFexIwz1",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "On Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Insert Error Into DLQ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Error Into DLQ": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Berlin",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "versionId": "ccea69d1-90d5-4611-8dac-c1046270055d",
+  "activeVersionId": "ccea69d1-90d5-4611-8dac-c1046270055d",
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [
+    {
+      "updatedAt": "2026-12-07T21:34:48.352Z",
+      "createdAt": "2026-12-07T21:34:48.352Z",
+      "id": "WaTKbRzSAnNnqQSR",
+      "name": "jobscout"
+    }
+  ],
+  "shared": [
+    {
+      "updatedAt": "2026-12-07T21:33:56.832Z",
+      "createdAt": "2026-12-07T21:33:56.832Z",
+      "role": "workflow:owner",
+      "workflowId": "g6qa4e5XqLAKtO9R",
+      "projectId": "8Xb34z0HHuIhvCV3",
+      "project": {
+        "updatedAt": "2026-12-07T21:08:49.638Z",
+        "createdAt": "2026-12-07T20:52:01.679Z",
+        "id": "8Xb34z0HHuIhvCV3",
+        "name": "Ayoub Jebali <ayoub.jebali.2@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "5d5b1e75-09cf-448c-b3e8-d9c028e067ed"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "Bind Telegram credential",
+    "description": "Bind Telegram account credential to Send Telegram Warning"
+  }
+}

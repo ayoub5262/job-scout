@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: jobscout-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-jobscout}
+      POSTGRES_USER: ${POSTGRES_USER:-jobscout_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      TZ: ${TZ:-Europe/Berlin}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-jobscout_admin} -d ${POSTGRES_DB:-jobscout}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - jobscout_net
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: jobscout-n8n
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-Europe/Berlin}
+      TZ: ${TZ:-Europe/Berlin}
+      N8N_HOST: ${N8N_HOST:-127.0.0.1}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY is required}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      # Pipeline runtime variables (accessible in workflows if env access is enabled)
+      SEED_MODE: ${SEED_MODE:-true}
+      MAX_LLM_EVALS_PER_RUN: ${MAX_LLM_EVALS_PER_RUN:-40}
+      ALERT_MIN_SCORE: ${ALERT_MIN_SCORE:-75}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID:-}
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./config:/data/config:ro
+    networks:
+      - jobscout_net
+
+volumes:
+  postgres_data:
+  n8n_data:
+
+networks:
+  jobscout_net:
+    driver: bridge

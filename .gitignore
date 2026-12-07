@@ -1,0 +1,39 @@
+# Secrets & environment config
+.env
+.env.*
+.env.example
+
+# Candidate PII & local profiles (commit only *.example.json)
+config/candidate_profile.json
+candidate_profile.json
+*.pdf
+*.docx
+
+# Local data & Docker volumes
+data/
+postgres_data/
+n8n_data/
+logs/
+*.sqlite
+*.db
+
+# Backups & exports containing live data
+backups/
+*.sql.gz
+*.dump
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
+
+# Python / Node / Test artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+.pytest_cache/

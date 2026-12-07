@@ -1,0 +1,31 @@
+{
+  "profile_version": 1,
+  "target_roles": ["Werkstudent", "Junior", "Trainee"],
+  "domains": ["Software Development", "Cloud", "Infrastructure", "SAP"],
+  "skills": {
+    "strong": ["C++", "Linux", "Docker", "Git", "REST APIs"],
+    "working": ["Python", "SQL", "PostgreSQL", "Bash"],
+    "learning": ["ABAP", "SAP BTP", "Kubernetes"]
+  },
+  "projects": [
+    {
+      "summary": "Self-hosted job discovery and LLM scoring pipeline using n8n, PostgreSQL, and Docker.",
+      "tech": ["PostgreSQL", "Docker", "n8n", "REST APIs"]
+    }
+  ],
+  "education": {
+    "degree": "B.Sc. Informatik",
+    "semester": 4,
+    "enrolled": true
+  },
+  "languages": {
+    "german": "B2",
+    "english": "C1"
+  },
+  "work_authorization": "eu_student_permit_20h",
+  "logistics": {
+    "home_region": "NRW",
+    "max_commute_minutes": 60,
+    "work_modes": ["REMOTE", "HYBRID", "ONSITE"]
+  }
+}

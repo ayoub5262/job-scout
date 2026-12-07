@@ -7,6 +7,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-jobscout}
       POSTGRES_USER: ${POSTGRES_USER:-jobscout_admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      JOBSCOUT_INGEST_PASSWORD: ${JOBSCOUT_INGEST_PASSWORD:?JOBSCOUT_INGEST_PASSWORD is required}
+      JOBSCOUT_HERMES_PASSWORD: ${JOBSCOUT_HERMES_PASSWORD:?JOBSCOUT_HERMES_PASSWORD is required}
       TZ: ${TZ:-Europe/Berlin}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
@@ -22,7 +24,7 @@ services:
       - jobscout_net
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n:latest
+    image: docker.n8n.io/n8nio/n8n:${N8N_IMAGE_TAG:?N8N_IMAGE_TAG is required}
     container_name: jobscout-n8n
     restart: unless-stopped
     depends_on:
@@ -37,12 +39,19 @@ services:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY is required}
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
-      # Pipeline runtime variables (accessible in workflows if env access is enabled)
+      # Pipeline runtime variables (accessible in workflows via $env)
       SEED_MODE: ${SEED_MODE:-true}
       MAX_LLM_EVALS_PER_RUN: ${MAX_LLM_EVALS_PER_RUN:-40}
       ALERT_MIN_SCORE: ${ALERT_MIN_SCORE:-75}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://chat.kiconnect.nrw/api/v1}
+      LLM_MODEL_BATCH: ${LLM_MODEL_BATCH:-Qwen3.8-27B}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_RESTRICT_FILE_ACCESS_TO: /data/config
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      N8N_RUNNERS_ENABLED: "true"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "336"
     ports:
       - "127.0.0.1:${N8N_PORT:-5678}:5678"
     volumes:

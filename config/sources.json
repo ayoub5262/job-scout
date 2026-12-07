@@ -1,0 +1,33 @@
+{
+  "ba": {
+    "size": 50,
+    "max_pages": 3,
+    "veroeffentlichtseit": 2,
+    "zeitarbeit": false,
+    "searches": [
+      { "was": "Werkstudent Informatik", "wo": "Düsseldorf", "umkreis": 50 },
+      { "was": "Werkstudent Informatik", "wo": "Köln", "umkreis": 50 },
+      { "was": "Werkstudent Informatik", "wo": "Dortmund", "umkreis": 50 },
+      { "was": "Werkstudent Informatik", "wo": "Essen", "umkreis": 50 },
+      { "was": "Werkstudent Softwareentwicklung", "wo": "Düsseldorf", "umkreis": 50 },
+      { "was": "Werkstudent Softwareentwicklung", "wo": "Köln", "umkreis": 50 },
+      { "was": "Werkstudent Softwareentwicklung", "wo": "Dortmund", "umkreis": 50 },
+      { "was": "Werkstudent Softwareentwicklung", "wo": "Essen", "umkreis": 50 },
+      { "was": "Junior Softwareentwickler", "wo": "Düsseldorf", "umkreis": 50 },
+      { "was": "Junior Softwareentwickler", "wo": "Köln", "umkreis": 50 },
+      { "was": "Junior Softwareentwickler", "wo": "Dortmund", "umkreis": 50 },
+      { "was": "Junior Softwareentwickler", "wo": "Essen", "umkreis": 50 },
+      { "was": "Werkstudent SAP", "wo": "Düsseldorf", "umkreis": 50 },
+      { "was": "Werkstudent SAP", "wo": "Köln", "umkreis": 50 },
+      { "was": "Werkstudent SAP", "wo": "Dortmund", "umkreis": 50 },
+      { "was": "Werkstudent SAP", "wo": "Essen", "umkreis": 50 },
+      { "was": "Werkstudent Cloud", "wo": "Düsseldorf", "umkreis": 50 },
+      { "was": "Werkstudent Cloud", "wo": "Köln", "umkreis": 50 },
+      { "was": "Werkstudent Cloud", "wo": "Dortmund", "umkreis": 50 },
+      { "was": "Werkstudent Cloud", "wo": "Essen", "umkreis": 50 }
+    ]
+  },
+  "greenhouse": [],
+  "lever": [],
+  "personio": []
+}

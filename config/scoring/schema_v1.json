@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "JobEvaluationV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "hard_gates",
+    "subscores",
+    "recommendation",
+    "detected_attributes",
+    "matched_skills",
+    "missing_skills",
+    "evidence_quotes",
+    "one_sentence_summary",
+    "red_flags"
+  ],
+  "properties": {
+    "hard_gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role_tier_match",
+        "language_requirement_met",
+        "location_or_remote_feasible",
+        "enrollment_or_visa_compatible"
+      ],
+      "properties": {
+        "role_tier_match": { "type": "boolean" },
+        "language_requirement_met": { "type": "boolean" },
+        "location_or_remote_feasible": { "type": "boolean" },
+        "enrollment_or_visa_compatible": { "type": "boolean" }
+      }
+    },
+    "subscores": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "core_tech_overlap_0_40",
+        "domain_and_project_fit_0_25",
+        "seniority_alignment_0_20",
+        "language_and_logistics_0_15"
+      ],
+      "properties": {
+        "core_tech_overlap_0_40": { "type": "integer", "minimum": 0, "maximum": 40 },
+        "domain_and_project_fit_0_25": { "type": "integer", "minimum": 0, "maximum": 25 },
+        "seniority_alignment_0_20": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "language_and_logistics_0_15": { "type": "integer", "minimum": 0, "maximum": 15 }
+      }
+    },
+    "recommendation": {
+      "type": "string",
+      "enum": ["STRONG_MATCH", "GOOD_MATCH", "WEAK_MATCH", "NO_MATCH"]
+    },
+    "detected_attributes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_type",
+        "work_mode",
+        "german_min_cefr",
+        "english_min_cefr"
+      ],
+      "properties": {
+        "contract_type": { "type": ["string", "null"] },
+        "work_mode": { "type": ["string", "null"] },
+        "german_min_cefr": { "type": ["string", "null"] },
+        "english_min_cefr": { "type": ["string", "null"] }
+      }
+    },
+    "matched_skills": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "missing_skills": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "evidence_quotes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seniority_quote", "language_quote"],
+      "properties": {
+        "seniority_quote": { "type": ["string", "null"] },
+        "language_quote": { "type": ["string", "null"] }
+      }
+    },
+    "one_sentence_summary": { "type": "string" },
+    "red_flags": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

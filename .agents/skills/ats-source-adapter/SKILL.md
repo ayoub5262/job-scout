@@ -22,6 +22,17 @@ Only consume documented, unauthenticated public feeds (never add Workday interna
 - **Greenhouse:** `GET https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` (full HTML in `content`, office locations, `absolute_url`).
 - **Lever:** Support both EU (`https://api.eu.lever.co/v0/postings/{slug}?mode=json`) and global (`api.lever.co`). Map `lists` and `descriptionPlain`.
 - **Personio:** `GET https://{company}.jobs.personio.de/xml?language=de` (`<workzag-jobs><position>` XML with `<![CDATA[...]]>` HTML blocks). Poll only when enabled by the employer and permitted by `robots.txt`.
+- **SmartRecruiters (2-step REST JSON):**
+  1. `GET https://api.smartrecruiters.com/v1/companies/{slug}/postings?country=de&limit=100`
+  2. Apply early NRW/Remote + role-tier filter and **L1 deduplication BEFORE Step-2** `/v1/companies/{slug}/postings/{id}` detail fetches (`max_details_per_run` cap).
+- **Ashby:** `GET https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true` (single JSON fetch).
+- **Recruitee:** `GET https://{slug}.recruitee.com/api/offers` (must pass 24h cached `robots.txt` + `TDM-Reservation` gate).
+- **Teamtailor:** `GET https://{slug}.teamtailor.com/jobs.rss?per_page=100` (must pass 24h cached `robots.txt` + `TDM-Reservation` gate; parse RSS XML with native n8n `XML` node).
+- **Workable:** `GET https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true` (single JSON fetch).
+- **Arbeitnow:** `GET https://www.arbeitnow.com/api/job-board-api?page=1..3` (public German/EU board JSON).
+- **Remotive:** `GET https://remotive.com/api/remote-jobs?category=...` (filter DE/EU/Worldwide-compatible roles; preserve Remotive attribution URL).
+- **Himalayas:** `GET https://himalayas.app/jobs/api/search?country=DE&page=...` (filter DE/Europe/CET/unrestricted; build query strings with `encodeURIComponent` — `URLSearchParams` is unavailable in n8n's JS task runner).
+- **WorkingStudentJobs:** `GET https://www.workingstudentjobs.de/api/v1/jobs?ref=jobscout-personal` (cursor pagination via `links.next`; `Content-Signal: ai-input=yes`; synthesize structured Markdown from `details`, `skills`, and `languages`).
 
 ## 2. Mandatory Adapter Pipeline Order
 

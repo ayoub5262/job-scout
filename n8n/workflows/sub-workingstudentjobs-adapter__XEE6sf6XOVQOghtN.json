@@ -1,0 +1,1038 @@
+{
+  "updatedAt": "2026-12-08T18:29:12.462Z",
+  "createdAt": "2026-12-08T18:29:05.843Z",
+  "id": "XEE6sf6XOVQOghtN",
+  "name": "Job Scout · Sub · WorkingStudentJobs Adapter",
+  "description": "WorkingStudentJobs.de public v1 API adapter: cursor-paginates /api/v1/jobs?ref=jobscout-personal with 2-5s jitter, filters tech/engineering/research in NRW or Remote, synthesizes structured Markdown, runs L1 + blocklist dedup, and returns CanonicalJobPost",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "89f689ae-cd71-43d9-a069-66f76845c96a",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        672
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "config",
+              "type": "object"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "076f38c8-30c0-4cbd-9f0c-f71a28bce90f",
+      "name": "Expand Cursor Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        672
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const cfg = ($input.first().json || {}).config || $input.first().json || {};\nconst enabled = cfg.enabled !== false;\nconst maxPages = Math.max(1, Number(cfg.max_pages || 3));\nconst ref = String(cfg.ref || 'jobscout-personal').trim();\nconst allowedFields = Array.isArray(cfg.allowed_fields) && cfg.allowed_fields.length > 0\n  ? cfg.allowed_fields.map((f) => String(f).toLowerCase())\n  : ['tech', 'engineering', 'research'];\n\nconst staticData = $getWorkflowStaticData('global');\nstaticData.consecutiveErrors = 0;\nstaticData.httpErrorCount = 0;\nstaticData.totalRequests = 0;\nstaticData.rawPostings = [];\nstaticData.fetchedCount = 0;\nstaticData.byExtId = {};\nstaticData.allowedFields = allowedFields;\nstaticData.nextUrl = 'https://www.workingstudentjobs.de/api/v1/jobs?ref=' + encodeURIComponent(ref);\nstaticData.ref = ref;\n\nif (!enabled) return [{ json: { _empty: true } }];\nconst slots = [];\nfor (let p = 1; p <= maxPages; p++) {\n  slots.push({ json: { _empty: false, page_slot: p } });\n}\nreturn slots;"
+      }
+    },
+    {
+      "id": "787551b2-3af7-4a97-96ad-264788dc13a2",
+      "name": "Any Slots?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        672
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "any-slots",
+              "leftValue": "={{ $json._empty }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "06201f3f-778a-4242-9188-e7663fda1382",
+      "name": "Prepare L1 Lookup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        48
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const crypto = require('crypto');\nconst staticData = $getWorkflowStaticData('global');\nconst list = Array.isArray(staticData.rawPostings) ? staticData.rawPostings : [];\nconst byExtId = new Map();\nfor (const p of list) {\n  if (p && p.external_id && !byExtId.has(p.external_id)) {\n    byExtId.set(p.external_id, p);\n  }\n}\nstaticData.byExtId = Object.fromEntries(byExtId.entries());\n\nif (byExtId.size === 0) {\n  return [{ json: { _empty: true } }];\n}\n\nconst ids = [];\nconst companies = [];\nconst url_hashes = [];\nfor (const [extId, p] of byExtId.entries()) {\n  ids.push(extId);\n  companies.push(String(p.company_name || ''));\n  url_hashes.push(crypto.createHash('sha256').update(String(p.canonical_url || ''), 'utf8').digest('hex'));\n}\nreturn [{ json: { _empty: false, ids, companies, url_hashes } }];"
+      }
+    },
+    {
+      "id": "740b9c33-1741-4ef4-a8aa-9002a70a2465",
+      "name": "Any Fetched Jobs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        48
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "any-fetched",
+              "leftValue": "={{ $json._empty }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "30dee428-8036-4e10-9541-5b2d6482adf5",
+      "name": "L1 Filter Known & Blocklisted",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT external_id FROM jobscout_l1_new_ids('workingstudentjobs', $1::text[], $2::text[], $3::text[]);",
+        "options": {
+          "queryReplacement": "={{ [ $json.ids, $json.companies, $json.url_hashes ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "axLgoDv3pGJYAelk",
+          "name": "Postgres account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "3f65a123-d846-4058-bc52-35510d37cce9",
+      "name": "Return Adapter Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst byExtId = staticData.byExtId || {};\nconst postings = [];\nfor (const item of $input.all()) {\n  const extId = item.json?.external_id;\n  if (extId && byExtId[extId]) {\n    postings.push(byExtId[extId]);\n  }\n}\nreturn [{\n  json: {\n    source: 'workingstudentjobs',\n    postings,\n    fetched_count: staticData.fetchedCount || 0,\n    http_error_count: staticData.httpErrorCount || 0,\n    total_requests: staticData.totalRequests || 0,\n    circuit_breaker_tripped: (staticData.consecutiveErrors || 0) >= 3\n  }\n}];"
+      }
+    },
+    {
+      "id": "e2a11d6d-caa8-4b56-8d7f-f53056a85c77",
+      "name": "Check Breaker & Cursor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst nextUrl = staticData.nextUrl || null;\nreturn {\n  ...$input.item.json,\n  next_url: nextUrl,\n  should_skip: (staticData.consecutiveErrors || 0) >= 3 || !nextUrl\n};"
+      }
+    },
+    {
+      "id": "167c3582-aed1-4ab3-9202-a771bf76052e",
+      "name": "Skip Slot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        368
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "should-skip",
+              "leftValue": "={{ $json.should_skip }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "776bcc97-cd00-4562-a47b-f6e573157d55",
+      "name": "Split In Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        672,
+        384
+      ],
+      "parameters": {
+        "batchSize": 1
+      }
+    },
+    {
+      "id": "485171d6-e2a0-438f-969e-b7e466f5f153",
+      "name": "Jitter Wait 2-5s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        368
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ Math.round((2 + Math.random() * 3) * 10) / 10 }}",
+        "unit": "seconds"
+      },
+      "webhookId": "8483578e-c06b-4527-adb6-e3c1a0376825"
+    },
+    {
+      "id": "9c69c144-bfd3-4353-ab0a-bbf6366da5c5",
+      "name": "Fetch WorkingStudentJobs Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        368
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.next_url }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "JobScoutPersonalBot/1.0 (+local-noncommercial)"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "72184798-0178-4f50-964f-cb2f280a87a2",
+      "name": "Collect WorkingStudentJobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        368
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nstaticData.consecutiveErrors = 0;\nstaticData.totalRequests = (staticData.totalRequests || 0) + 1;\n\nconst res = $input.item.json || {};\nconst headers = res.headers || {};\nconst tdm = String(headers['tdm-reservation'] || headers['TDM-Reservation'] || '').trim();\nif (tdm === '1' || tdm.toLowerCase() === 'true') {\n  staticData.nextUrl = null;\n  return { skipped_tdm: true };\n}\n\nconst body = res.body || res;\nconst list = Array.isArray(body.data) ? body.data : [];\nstaticData.fetchedCount = (staticData.fetchedCount || 0) + list.length;\n\nlet nextUrl = body.links?.next || null;\nif (nextUrl && staticData.ref && !String(nextUrl).includes('ref=')) {\n  nextUrl += (String(nextUrl).includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(staticData.ref);\n}\nstaticData.nextUrl = nextUrl;\n\nconst allowedFields = staticData.allowedFields || ['tech', 'engineering', 'research'];\n\nfunction stripTracking(urlStr) {\n  try {\n    const u = new URL(String(urlStr || ''));\n    for (const k of Array.from(u.searchParams.keys())) {\n      if (k.startsWith('utm_') || k === 'gh_jid' || k === 'lever-source' || k === 'ref' || k === 'fbclid' || k === 'gclid') {\n        u.searchParams.delete(k);\n      }\n    }\n    return u.toString();\n  } catch (e) {\n    return String(urlStr || '');\n  }\n}\n\nfunction buildMarkdown(j) {\n  const det = j.details || {};\n  const loc = j.location || {};\n  const lines = [\n    '# ' + (j.title || 'Untitled'),\n    '**Company:** ' + (j.company?.name || 'Unknown'),\n    '**Location:** ' + [loc.city, loc.state, loc.country_code].filter(Boolean).join(', ') + ' (' + (j.working_mode || 'unknown') + ')',\n    '**Types:** ' + (Array.isArray(j.types) ? j.types.join(', ') : '') + ' | **Field:** ' + [j.field, j.sub_field].filter(Boolean).join(' / '),\n  ];\n  if (j.salary) lines.push('**Salary:** ' + JSON.stringify(j.salary));\n  if (Array.isArray(j.skills) && j.skills.length) lines.push('\\n## Skills\\n- ' + j.skills.join('\\n- '));\n  if (Array.isArray(j.languages) && j.languages.length) lines.push('\\n## Languages\\n' + JSON.stringify(j.languages));\n  lines.push('\\n## Requirements & Details');\n  if (det.enrolment) lines.push('- Enrolment: ' + det.enrolment);\n  if (det.min_semester) lines.push('- Min semester: ' + det.min_semester);\n  if (Array.isArray(det.study_fields) && det.study_fields.length) lines.push('- Study fields: ' + det.study_fields.join(', '));\n  if (det.german_level) lines.push('- German: ' + JSON.stringify(det.german_level));\n  if (det.english_level) lines.push('- English: ' + JSON.stringify(det.english_level));\n  if (det.hours_per_week) lines.push('- Hours/week: ' + JSON.stringify(det.hours_per_week));\n  if (det.duration_months) lines.push('- Duration (months): ' + JSON.stringify(det.duration_months));\n  if (det.prior_experience) lines.push('- Prior experience: ' + det.prior_experience);\n  if (det.remote_days_max !== null && det.remote_days_max !== undefined) lines.push('- Max remote days: ' + det.remote_days_max);\n  if (Array.isArray(det.benefits) && det.benefits.length) lines.push('\\n## Benefits\\n- ' + det.benefits.join('\\n- '));\n  return lines.join('\\n');\n}\n\nstaticData.rawPostings = staticData.rawPostings || [];\nfor (const item of list) {\n  if (!item || !item.id) continue;\n  const field = String(item.field || '').toLowerCase();\n  const loc = item.location || {};\n  const mode = String(item.working_mode || '').toLowerCase();\n  if (allowedFields.length > 0 && !allowedFields.includes(field)) continue;\n  if (loc.state_code !== 'NW' && mode !== 'remote') continue;\n\n  staticData.rawPostings.push({\n    source: 'workingstudentjobs',\n    external_id: String(item.id),\n    canonical_url: stripTracking(item.url || item.apply_url),\n    company_name: String(item.company?.name || 'Unknown'),\n    title: String(item.title || 'Untitled'),\n    city: loc.city ? String(loc.city) : (mode === 'remote' ? 'Remote' : null),\n    region: loc.state_code === 'NW' ? 'NORDRHEIN_WESTFALEN' : null,\n    work_mode_hint: mode ? mode.toUpperCase() : null,\n    raw_location: loc,\n    partner_url: null,\n    description_raw: buildMarkdown(item)\n  });\n}\nreturn { collected: list.length };"
+      }
+    },
+    {
+      "id": "6a17f034-6645-4679-9077-0079595d3fb3",
+      "name": "Log Fetch Error to DLQ",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1792,
+        560
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "INSERT INTO ingestion_dlq (source, external_id, stage, error_message, raw_excerpt) VALUES ('workingstudentjobs', $1, 'fetch', $2, $3);",
+        "options": {
+          "queryReplacement": "={{ [ \"slot:\" + String($(\"Check Breaker & Cursor\").item.json.page_slot || 1), $json.error?.message || $json.message || \"WorkingStudentJobs fetch failed\", JSON.stringify($json).slice(0, 1500) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "axLgoDv3pGJYAelk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "e983c098-b97b-4950-ae56-3ed7b626182a",
+      "name": "Update Circuit Breaker",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        624
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst errText = JSON.stringify($input.item.json || {});\nstaticData.httpErrorCount = (staticData.httpErrorCount || 0) + 1;\nstaticData.totalRequests = (staticData.totalRequests || 0) + 1;\nif (/403|429|503/.test(errText)) {\n  staticData.consecutiveErrors = (staticData.consecutiveErrors || 0) + 1;\n}\nreturn { skipped: true };"
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Expand Cursor Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Cursor Slots": {
+      "main": [
+        [
+          {
+            "node": "Any Slots?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Slots?": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Adapter Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare L1 Lookup": {
+      "main": [
+        [
+          {
+            "node": "Any Fetched Jobs?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Fetched Jobs?": {
+      "main": [
+        [
+          {
+            "node": "L1 Filter Known & Blocklisted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Adapter Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "L1 Filter Known & Blocklisted": {
+      "main": [
+        [
+          {
+            "node": "Return Adapter Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Breaker & Cursor": {
+      "main": [
+        [
+          {
+            "node": "Skip Slot?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Slot?": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Jitter Wait 2-5s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split In Batches": {
+      "main": [
+        [
+          {
+            "node": "Prepare L1 Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Breaker & Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jitter Wait 2-5s": {
+      "main": [
+        [
+          {
+            "node": "Fetch WorkingStudentJobs Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch WorkingStudentJobs Page": {
+      "main": [
+        [
+          {
+            "node": "Collect WorkingStudentJobs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Fetch Error to DLQ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect WorkingStudentJobs": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Fetch Error to DLQ": {
+      "main": [
+        [
+          {
+            "node": "Update Circuit Breaker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Circuit Breaker": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "g6qa4e5XqLAKtO9R",
+    "timezone": "Europe/Berlin"
+  },
+  "staticData": {
+    "global": {
+      "consecutiveErrors": 0,
+      "httpErrorCount": 0,
+      "totalRequests": 3,
+      "rawPostings": [
+        {
+          "source": "workingstudentjobs",
+          "external_id": "9397d4f9-70a7-49c0-b1c4-d516b21bfbd6",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/amprion-gmbh-werkstudent-life-cycle-management-stationen-m-w-7a5f9fd1?ref=jobscout-personal",
+          "company_name": "Amprion GmbH",
+          "title": "Werkstudent Life-Cycle-Management Stationen (m/w/d)",
+          "city": "Dortmund",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Dortmund",
+            "city_slug": "dortmund",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.5142273,
+            "longitude": 7.4652789
+          },
+          "partner_url": null,
+          "description_raw": "# Werkstudent Life-Cycle-Management Stationen (m/w/d)\n**Company:** Amprion GmbH\n**Location:** Dortmund, Nordrhein-Westfalen, DE (onsite)\n**Types:** working_student | **Field:** tech / data-analytics\n\n## Skills\n- Microsoft Azure\n- Statistical Analysis\n- Data Visualization\n- Web Reporting\n- Python\n- Microsoft Fabric\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: electrical_engineering, computer_science, business_informatics, data_science, mathematics_statistics\n- Hours/week: {\"min\":null,\"max\":20}\n- Duration (months): {\"min\":null,\"max\":null}"
+        },
+        {
+          "source": "workingstudentjobs",
+          "external_id": "92da17e2-f7ba-4053-8669-ba3d6639afd4",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/mendritzki-wilke-kaltwalzwerke-iserlohn-gmbh-co-kg-praktikum-4a7ea9a7?ref=jobscout-personal",
+          "company_name": "Mendritzki+Wilke Kaltwalzwerke Iserlohn GmbH & Co. KG",
+          "title": "Praktikum",
+          "city": "Iserlohn",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Iserlohn",
+            "city_slug": "iserlohn",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.3746778,
+            "longitude": 7.6999713
+          },
+          "partner_url": null,
+          "description_raw": "# Praktikum\n**Company:** Mendritzki+Wilke Kaltwalzwerke Iserlohn GmbH & Co. KG\n**Location:** Iserlohn, Nordrhein-Westfalen, DE (onsite)\n**Types:** internship | **Field:** engineering / production\n\n## Requirements & Details\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":null,\"max\":null}"
+        },
+        {
+          "source": "workingstudentjobs",
+          "external_id": "b3bbf047-3a50-4049-9ed5-08543e49a6b5",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/omterra-werkstudent-w-m-d-sap-s-4hana-transformation-data-ai-0bc0d327?ref=jobscout-personal",
+          "company_name": "Omterra",
+          "title": "Werkstudent (w/m/d) SAP S/4HANA Transformation – Data, AI & Automation",
+          "city": "Mülheim an der Ruhr",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Mülheim an der Ruhr",
+            "city_slug": "muelheim-an-der-ruhr",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.4272925,
+            "longitude": 6.8829192
+          },
+          "partner_url": null,
+          "description_raw": "# Werkstudent (w/m/d) SAP S/4HANA Transformation – Data, AI & Automation\n**Company:** Omterra\n**Location:** Mülheim an der Ruhr, Nordrhein-Westfalen, DE (onsite)\n**Types:** working_student | **Field:** tech / ai-ml\n\n## Skills\n- Data Analytics\n- Cloud\n- AI Agents\n- Scripting\n- JavaScript\n- SAP S/4HANA\n- Generative AI\n- Python\n- PowerShell\n- Test Management\n- Process Management\n- Test Automation\n- Requirements Management\n- Prompt Engineering\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: computer_science, business_informatics, data_science, industrial_engineering\n- English: {\"level\":\"fluent\",\"cefr\":null}\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":null,\"max\":null}"
+        },
+        {
+          "source": "workingstudentjobs",
+          "external_id": "bf444bbd-3a68-43c4-8e57-f2e9d117c2ed",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/fraunhofer-fkie-student-assistant-graph-reinforcement-60c1b461?ref=jobscout-personal",
+          "company_name": "Fraunhofer FKIE",
+          "title": "Student Assistant Graph Reinforcement Learning",
+          "city": "Wachtberg",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "HYBRID",
+          "raw_location": {
+            "city": "Wachtberg",
+            "city_slug": "wachtberg",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 50.6435631,
+            "longitude": 7.0882889
+          },
+          "partner_url": null,
+          "description_raw": "# Student Assistant Graph Reinforcement Learning\n**Company:** Fraunhofer FKIE\n**Location:** Wachtberg, Nordrhein-Westfalen, DE (hybrid)\n**Types:** working_student | **Field:** tech / ai-ml\n\n## Skills\n- Linear Programming\n- pandas\n- NetworkX\n- Pyomo\n- Stable-Baselines\n- Reinforcement Learning\n- NumPy\n- Matplotlib\n- PyTorch\n- Deep Reinforcement Learning\n- PyTorch Geometric\n- Python\n- TorchRL\n- Machine Learning\n- OR-Tools\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: computer_science\n- Hours/week: {\"min\":null,\"max\":20}\n- Duration (months): {\"min\":12,\"max\":12}"
+        },
+        {
+          "source": "workingstudentjobs",
+          "external_id": "31fbfd95-7416-46ad-a765-d4ab0285c795",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/fraunhofer-fkie-studentische-hilfskraft-im-bereich-learning-9e878f7c?ref=jobscout-personal",
+          "company_name": "Fraunhofer FKIE",
+          "title": "Studentische Hilfskraft im Bereich Reinforcement Learning",
+          "city": "Wachtberg",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "HYBRID",
+          "raw_location": {
+            "city": "Wachtberg",
+            "city_slug": "wachtberg",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 50.6435631,
+            "longitude": 7.0882889
+          },
+          "partner_url": null,
+          "description_raw": "# Studentische Hilfskraft im Bereich Reinforcement Learning\n**Company:** Fraunhofer FKIE\n**Location:** Wachtberg, Nordrhein-Westfalen, DE (hybrid)\n**Types:** working_student | **Field:** tech / ai-ml\n\n## Skills\n- Linear Programming\n- pandas\n- NetworkX\n- Pyomo\n- Stable-Baselines\n- Reinforcement Learning\n- Deep Learning\n- NumPy\n- Matplotlib\n- PyTorch\n- PyTorch Geometric\n- Python\n- TorchRL\n- Machine Learning\n- OR-Tools\n\n## Requirements & Details\n- Study fields: computer_science\n- Hours/week: {\"min\":null,\"max\":20}\n- Duration (months): {\"min\":12,\"max\":12}"
+        },
+        {
+          "source": "workingstudentjobs",
+          "external_id": "aeaf5e35-d316-45a7-8669-f3e6df232b76",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/infineon-technologies-werkstudent-chemical-engineering-in-w-c2e553f6?ref=jobscout-personal",
+          "company_name": "Infineon Technologies",
+          "title": "Werkstudent - Chemical Engineering in Power Electronics (w/m/div)",
+          "city": "Warstein",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Warstein",
+            "city_slug": "warstein",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.4458105,
+            "longitude": 8.3536824
+          },
+          "partner_url": null,
+          "description_raw": "# Werkstudent - Chemical Engineering in Power Electronics (w/m/div)\n**Company:** Infineon Technologies\n**Location:** Warstein, Nordrhein-Westfalen, DE (onsite)\n**Types:** working_student | **Field:** engineering / materials-engineering\n\n## Skills\n- Plasmareinigung\n- Zugschertests\n- Tropfenkonturanalyse\n- KNIME\n- Rheologie\n- MS Office\n- GitHub Copilot\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: chemistry, materials_science, mechanical_engineering, electrical_engineering, process_engineering\n- German: {\"level\":\"fluent\",\"cefr\":null}\n- English: {\"level\":\"fluent\",\"cefr\":null}\n- Hours/week: {\"min\":null,\"max\":20}\n- Duration (months): {\"min\":3,\"max\":null}"
+        },
+        {
+          "source": "workingstudentjobs",
+          "external_id": "5e5f01c2-61a6-4434-8ae4-3b1dd4fc8808",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/utimaco-working-student-fac031e2?ref=jobscout-personal",
+          "company_name": "Utimaco",
+          "title": "Working Student",
+          "city": "Aachen",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Aachen",
+            "city_slug": "aachen",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 50.776351,
+            "longitude": 6.083862
+          },
+          "partner_url": null,
+          "description_raw": "# Working Student\n**Company:** Utimaco\n**Location:** Aachen, Nordrhein-Westfalen, DE (onsite)\n**Types:** working_student | **Field:** tech / software-engineering\n\n## Skills\n- Software Testing\n- Root-Cause Analysis\n- Open Source\n- Code Reviews\n- Agile\n- Debugging\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: computer_science\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":null,\"max\":null}\n\n## Benefits\n- bonus"
+        },
+        {
+          "source": "workingstudentjobs",
+          "external_id": "aa3ebfe7-8ae8-4a11-a1bf-49594c2d59cc",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/thyssenkrupp-intern-working-student-data-engineer-microsoft-9ed34d48?ref=jobscout-personal",
+          "company_name": "thyssenkrupp",
+          "title": "Intern / Working Student Data Engineer – Microsoft Fabric & AI (all genders welcome)",
+          "city": "Dortmund",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "HYBRID",
+          "raw_location": {
+            "city": "Dortmund",
+            "city_slug": "dortmund",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.5142273,
+            "longitude": 7.4652789
+          },
+          "partner_url": null,
+          "description_raw": "# Intern / Working Student Data Engineer – Microsoft Fabric & AI (all genders welcome)\n**Company:** thyssenkrupp\n**Location:** Dortmund, Nordrhein-Westfalen, DE (hybrid)\n**Types:** working_student, internship | **Field:** tech / data-engineering\n\n## Skills\n- Teamcenter\n- PySpark\n- Power BI\n- CI/CD\n- RAG\n- Data Factory\n- Microsoft Dynamics\n- COMOS\n- Python\n- Azure AI Foundry\n- Machine Learning\n- SQL\n- Git\n- GitHub Copilot\n- Microsoft Fabric\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: computer_science\n- English: {\"level\":\"fluent\",\"cefr\":null}\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":null,\"max\":null}\n\n## Benefits\n- flexible_hours"
+        },
+        {
+          "source": "workingstudentjobs",
+          "external_id": "120b25c7-53df-44f4-9238-54a29fea59e3",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/thyssenkrupp-intern-ai-product-management-all-genders-9a8a9e18?ref=jobscout-personal",
+          "company_name": "thyssenkrupp",
+          "title": "Intern AI Product Management (all genders welcome)",
+          "city": "Dortmund",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "HYBRID",
+          "raw_location": {
+            "city": "Dortmund",
+            "city_slug": "dortmund",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.5142273,
+            "longitude": 7.4652789
+          },
+          "partner_url": null,
+          "description_raw": "# Intern AI Product Management (all genders welcome)\n**Company:** thyssenkrupp\n**Location:** Dortmund, Nordrhein-Westfalen, DE (hybrid)\n**Types:** internship | **Field:** tech / product-management\n\n## Skills\n- Dashboards\n- Azure AI\n- Prompting\n- Copilot Studio\n- Low-Code\n- Generative AI\n- Python\n- KPIs\n- Power Platform\n- Project Management\n- Product Management\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: computer_science, business_informatics, industrial_engineering, business\n- English: {\"level\":\"fluent\",\"cefr\":null}\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":6,\"max\":6}\n- Prior experience: preferred\n\n## Benefits\n- flexible_hours"
+        },
+        {
+          "source": "workingstudentjobs",
+          "external_id": "118913a2-0a12-4426-ad65-5ccbc480226b",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/nch-bachelor-s-master-s-thesis-a934f775?ref=jobscout-personal",
+          "company_name": "NCH",
+          "title": "Bachelor's / Master's Thesis",
+          "city": "Krefeld",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Krefeld",
+            "city_slug": "krefeld",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.3331205,
+            "longitude": 6.5623343
+          },
+          "partner_url": null,
+          "description_raw": "# Bachelor's / Master's Thesis\n**Company:** NCH\n**Location:** Krefeld, Nordrhein-Westfalen, DE (onsite)\n**Types:** working_student | **Field:** research / applied-research\n\n## Skills\n- Laboratory methods\n- Deposit dissolution analysis\n- Technical reporting\n- Good Laboratory Practice\n- Chemical formulation testing\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: chemistry, process_engineering, energy_environment, materials_science\n- English: {\"level\":\"good\",\"cefr\":null}\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":null,\"max\":null}\n- Prior experience: required"
+        }
+      ],
+      "fetchedCount": 300,
+      "byExtId": {
+        "9397d4f9-70a7-49c0-b1c4-d516b21bfbd6": {
+          "source": "workingstudentjobs",
+          "external_id": "9397d4f9-70a7-49c0-b1c4-d516b21bfbd6",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/amprion-gmbh-werkstudent-life-cycle-management-stationen-m-w-7a5f9fd1?ref=jobscout-personal",
+          "company_name": "Amprion GmbH",
+          "title": "Werkstudent Life-Cycle-Management Stationen (m/w/d)",
+          "city": "Dortmund",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Dortmund",
+            "city_slug": "dortmund",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.5142273,
+            "longitude": 7.4652789
+          },
+          "partner_url": null,
+          "description_raw": "# Werkstudent Life-Cycle-Management Stationen (m/w/d)\n**Company:** Amprion GmbH\n**Location:** Dortmund, Nordrhein-Westfalen, DE (onsite)\n**Types:** working_student | **Field:** tech / data-analytics\n\n## Skills\n- Microsoft Azure\n- Statistical Analysis\n- Data Visualization\n- Web Reporting\n- Python\n- Microsoft Fabric\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: electrical_engineering, computer_science, business_informatics, data_science, mathematics_statistics\n- Hours/week: {\"min\":null,\"max\":20}\n- Duration (months): {\"min\":null,\"max\":null}"
+        },
+        "92da17e2-f7ba-4053-8669-ba3d6639afd4": {
+          "source": "workingstudentjobs",
+          "external_id": "92da17e2-f7ba-4053-8669-ba3d6639afd4",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/mendritzki-wilke-kaltwalzwerke-iserlohn-gmbh-co-kg-praktikum-4a7ea9a7?ref=jobscout-personal",
+          "company_name": "Mendritzki+Wilke Kaltwalzwerke Iserlohn GmbH & Co. KG",
+          "title": "Praktikum",
+          "city": "Iserlohn",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Iserlohn",
+            "city_slug": "iserlohn",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.3746778,
+            "longitude": 7.6999713
+          },
+          "partner_url": null,
+          "description_raw": "# Praktikum\n**Company:** Mendritzki+Wilke Kaltwalzwerke Iserlohn GmbH & Co. KG\n**Location:** Iserlohn, Nordrhein-Westfalen, DE (onsite)\n**Types:** internship | **Field:** engineering / production\n\n## Requirements & Details\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":null,\"max\":null}"
+        },
+        "b3bbf047-3a50-4049-9ed5-08543e49a6b5": {
+          "source": "workingstudentjobs",
+          "external_id": "b3bbf047-3a50-4049-9ed5-08543e49a6b5",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/omterra-werkstudent-w-m-d-sap-s-4hana-transformation-data-ai-0bc0d327?ref=jobscout-personal",
+          "company_name": "Omterra",
+          "title": "Werkstudent (w/m/d) SAP S/4HANA Transformation – Data, AI & Automation",
+          "city": "Mülheim an der Ruhr",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Mülheim an der Ruhr",
+            "city_slug": "muelheim-an-der-ruhr",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.4272925,
+            "longitude": 6.8829192
+          },
+          "partner_url": null,
+          "description_raw": "# Werkstudent (w/m/d) SAP S/4HANA Transformation – Data, AI & Automation\n**Company:** Omterra\n**Location:** Mülheim an der Ruhr, Nordrhein-Westfalen, DE (onsite)\n**Types:** working_student | **Field:** tech / ai-ml\n\n## Skills\n- Data Analytics\n- Cloud\n- AI Agents\n- Scripting\n- JavaScript\n- SAP S/4HANA\n- Generative AI\n- Python\n- PowerShell\n- Test Management\n- Process Management\n- Test Automation\n- Requirements Management\n- Prompt Engineering\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: computer_science, business_informatics, data_science, industrial_engineering\n- English: {\"level\":\"fluent\",\"cefr\":null}\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":null,\"max\":null}"
+        },
+        "bf444bbd-3a68-43c4-8e57-f2e9d117c2ed": {
+          "source": "workingstudentjobs",
+          "external_id": "bf444bbd-3a68-43c4-8e57-f2e9d117c2ed",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/fraunhofer-fkie-student-assistant-graph-reinforcement-60c1b461?ref=jobscout-personal",
+          "company_name": "Fraunhofer FKIE",
+          "title": "Student Assistant Graph Reinforcement Learning",
+          "city": "Wachtberg",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "HYBRID",
+          "raw_location": {
+            "city": "Wachtberg",
+            "city_slug": "wachtberg",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 50.6435631,
+            "longitude": 7.0882889
+          },
+          "partner_url": null,
+          "description_raw": "# Student Assistant Graph Reinforcement Learning\n**Company:** Fraunhofer FKIE\n**Location:** Wachtberg, Nordrhein-Westfalen, DE (hybrid)\n**Types:** working_student | **Field:** tech / ai-ml\n\n## Skills\n- Linear Programming\n- pandas\n- NetworkX\n- Pyomo\n- Stable-Baselines\n- Reinforcement Learning\n- NumPy\n- Matplotlib\n- PyTorch\n- Deep Reinforcement Learning\n- PyTorch Geometric\n- Python\n- TorchRL\n- Machine Learning\n- OR-Tools\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: computer_science\n- Hours/week: {\"min\":null,\"max\":20}\n- Duration (months): {\"min\":12,\"max\":12}"
+        },
+        "31fbfd95-7416-46ad-a765-d4ab0285c795": {
+          "source": "workingstudentjobs",
+          "external_id": "31fbfd95-7416-46ad-a765-d4ab0285c795",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/fraunhofer-fkie-studentische-hilfskraft-im-bereich-learning-9e878f7c?ref=jobscout-personal",
+          "company_name": "Fraunhofer FKIE",
+          "title": "Studentische Hilfskraft im Bereich Reinforcement Learning",
+          "city": "Wachtberg",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "HYBRID",
+          "raw_location": {
+            "city": "Wachtberg",
+            "city_slug": "wachtberg",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 50.6435631,
+            "longitude": 7.0882889
+          },
+          "partner_url": null,
+          "description_raw": "# Studentische Hilfskraft im Bereich Reinforcement Learning\n**Company:** Fraunhofer FKIE\n**Location:** Wachtberg, Nordrhein-Westfalen, DE (hybrid)\n**Types:** working_student | **Field:** tech / ai-ml\n\n## Skills\n- Linear Programming\n- pandas\n- NetworkX\n- Pyomo\n- Stable-Baselines\n- Reinforcement Learning\n- Deep Learning\n- NumPy\n- Matplotlib\n- PyTorch\n- PyTorch Geometric\n- Python\n- TorchRL\n- Machine Learning\n- OR-Tools\n\n## Requirements & Details\n- Study fields: computer_science\n- Hours/week: {\"min\":null,\"max\":20}\n- Duration (months): {\"min\":12,\"max\":12}"
+        },
+        "aeaf5e35-d316-45a7-8669-f3e6df232b76": {
+          "source": "workingstudentjobs",
+          "external_id": "aeaf5e35-d316-45a7-8669-f3e6df232b76",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/infineon-technologies-werkstudent-chemical-engineering-in-w-c2e553f6?ref=jobscout-personal",
+          "company_name": "Infineon Technologies",
+          "title": "Werkstudent - Chemical Engineering in Power Electronics (w/m/div)",
+          "city": "Warstein",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Warstein",
+            "city_slug": "warstein",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.4458105,
+            "longitude": 8.3536824
+          },
+          "partner_url": null,
+          "description_raw": "# Werkstudent - Chemical Engineering in Power Electronics (w/m/div)\n**Company:** Infineon Technologies\n**Location:** Warstein, Nordrhein-Westfalen, DE (onsite)\n**Types:** working_student | **Field:** engineering / materials-engineering\n\n## Skills\n- Plasmareinigung\n- Zugschertests\n- Tropfenkonturanalyse\n- KNIME\n- Rheologie\n- MS Office\n- GitHub Copilot\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: chemistry, materials_science, mechanical_engineering, electrical_engineering, process_engineering\n- German: {\"level\":\"fluent\",\"cefr\":null}\n- English: {\"level\":\"fluent\",\"cefr\":null}\n- Hours/week: {\"min\":null,\"max\":20}\n- Duration (months): {\"min\":3,\"max\":null}"
+        },
+        "5e5f01c2-61a6-4434-8ae4-3b1dd4fc8808": {
+          "source": "workingstudentjobs",
+          "external_id": "5e5f01c2-61a6-4434-8ae4-3b1dd4fc8808",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/utimaco-working-student-fac031e2?ref=jobscout-personal",
+          "company_name": "Utimaco",
+          "title": "Working Student",
+          "city": "Aachen",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Aachen",
+            "city_slug": "aachen",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 50.776351,
+            "longitude": 6.083862
+          },
+          "partner_url": null,
+          "description_raw": "# Working Student\n**Company:** Utimaco\n**Location:** Aachen, Nordrhein-Westfalen, DE (onsite)\n**Types:** working_student | **Field:** tech / software-engineering\n\n## Skills\n- Software Testing\n- Root-Cause Analysis\n- Open Source\n- Code Reviews\n- Agile\n- Debugging\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: computer_science\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":null,\"max\":null}\n\n## Benefits\n- bonus"
+        },
+        "aa3ebfe7-8ae8-4a11-a1bf-49594c2d59cc": {
+          "source": "workingstudentjobs",
+          "external_id": "aa3ebfe7-8ae8-4a11-a1bf-49594c2d59cc",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/thyssenkrupp-intern-working-student-data-engineer-microsoft-9ed34d48?ref=jobscout-personal",
+          "company_name": "thyssenkrupp",
+          "title": "Intern / Working Student Data Engineer – Microsoft Fabric & AI (all genders welcome)",
+          "city": "Dortmund",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "HYBRID",
+          "raw_location": {
+            "city": "Dortmund",
+            "city_slug": "dortmund",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.5142273,
+            "longitude": 7.4652789
+          },
+          "partner_url": null,
+          "description_raw": "# Intern / Working Student Data Engineer – Microsoft Fabric & AI (all genders welcome)\n**Company:** thyssenkrupp\n**Location:** Dortmund, Nordrhein-Westfalen, DE (hybrid)\n**Types:** working_student, internship | **Field:** tech / data-engineering\n\n## Skills\n- Teamcenter\n- PySpark\n- Power BI\n- CI/CD\n- RAG\n- Data Factory\n- Microsoft Dynamics\n- COMOS\n- Python\n- Azure AI Foundry\n- Machine Learning\n- SQL\n- Git\n- GitHub Copilot\n- Microsoft Fabric\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: computer_science\n- English: {\"level\":\"fluent\",\"cefr\":null}\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":null,\"max\":null}\n\n## Benefits\n- flexible_hours"
+        },
+        "120b25c7-53df-44f4-9238-54a29fea59e3": {
+          "source": "workingstudentjobs",
+          "external_id": "120b25c7-53df-44f4-9238-54a29fea59e3",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/thyssenkrupp-intern-ai-product-management-all-genders-9a8a9e18?ref=jobscout-personal",
+          "company_name": "thyssenkrupp",
+          "title": "Intern AI Product Management (all genders welcome)",
+          "city": "Dortmund",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "HYBRID",
+          "raw_location": {
+            "city": "Dortmund",
+            "city_slug": "dortmund",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.5142273,
+            "longitude": 7.4652789
+          },
+          "partner_url": null,
+          "description_raw": "# Intern AI Product Management (all genders welcome)\n**Company:** thyssenkrupp\n**Location:** Dortmund, Nordrhein-Westfalen, DE (hybrid)\n**Types:** internship | **Field:** tech / product-management\n\n## Skills\n- Dashboards\n- Azure AI\n- Prompting\n- Copilot Studio\n- Low-Code\n- Generative AI\n- Python\n- KPIs\n- Power Platform\n- Project Management\n- Product Management\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: computer_science, business_informatics, industrial_engineering, business\n- English: {\"level\":\"fluent\",\"cefr\":null}\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":6,\"max\":6}\n- Prior experience: preferred\n\n## Benefits\n- flexible_hours"
+        },
+        "118913a2-0a12-4426-ad65-5ccbc480226b": {
+          "source": "workingstudentjobs",
+          "external_id": "118913a2-0a12-4426-ad65-5ccbc480226b",
+          "canonical_url": "https://www.workingstudentjobs.de/jobs/nch-bachelor-s-master-s-thesis-a934f775?ref=jobscout-personal",
+          "company_name": "NCH",
+          "title": "Bachelor's / Master's Thesis",
+          "city": "Krefeld",
+          "region": "NORDRHEIN_WESTFALEN",
+          "work_mode_hint": "ONSITE",
+          "raw_location": {
+            "city": "Krefeld",
+            "city_slug": "krefeld",
+            "state": "Nordrhein-Westfalen",
+            "state_code": "NW",
+            "country_code": "DE",
+            "postal_code": null,
+            "latitude": 51.3331205,
+            "longitude": 6.5623343
+          },
+          "partner_url": null,
+          "description_raw": "# Bachelor's / Master's Thesis\n**Company:** NCH\n**Location:** Krefeld, Nordrhein-Westfalen, DE (onsite)\n**Types:** working_student | **Field:** research / applied-research\n\n## Skills\n- Laboratory methods\n- Deposit dissolution analysis\n- Technical reporting\n- Good Laboratory Practice\n- Chemical formulation testing\n\n## Requirements & Details\n- Enrolment: required\n- Study fields: chemistry, process_engineering, energy_environment, materials_science\n- English: {\"level\":\"good\",\"cefr\":null}\n- Hours/week: {\"min\":null,\"max\":null}\n- Duration (months): {\"min\":null,\"max\":null}\n- Prior experience: required"
+        }
+      },
+      "allowedFields": [
+        "tech",
+        "engineering",
+        "research"
+      ],
+      "nextUrl": "https://www.workingstudentjobs.de/api/v1/jobs?ref=jobscout-personal&cursor=MS4yMDI2LTEyLTA3VDIwOjM5OjM4LjI2MjkxMlouNzIyNWQwMDQtMDc2Yi00MDEyLWI2NDEtNGNiNDViNWI4M2Nm",
+      "ref": "jobscout-personal"
+    }
+  },
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "versionId": "0ced05f8-6370-44e9-9799-a20d06d77652",
+  "activeVersionId": "0ced05f8-6370-44e9-9799-a20d06d77652",
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [
+    {
+      "updatedAt": "2026-12-07T21:34:48.352Z",
+      "createdAt": "2026-12-07T21:34:48.352Z",
+      "id": "WaTKbRzSAnNnqQSR",
+      "name": "jobscout"
+    },
+    {
+      "updatedAt": "2026-12-07T21:35:40.606Z",
+      "createdAt": "2026-12-07T21:35:40.606Z",
+      "id": "wAYPxDqSIVKcz2NC",
+      "name": "subworkflow"
+    }
+  ],
+  "shared": [
+    {
+      "updatedAt": "2026-12-08T18:29:05.846Z",
+      "createdAt": "2026-12-08T18:29:05.846Z",
+      "role": "workflow:owner",
+      "workflowId": "XEE6sf6XOVQOghtN",
+      "projectId": "8Xb34z0HHuIhvCV3",
+      "project": {
+        "updatedAt": "2026-12-07T21:08:49.638Z",
+        "createdAt": "2026-12-07T20:52:01.679Z",
+        "id": "8Xb34z0HHuIhvCV3",
+        "name": "Ayoub Jebali <ayoub.jebali.2@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "5d5b1e75-09cf-448c-b3e8-d9c028e067ed"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "v1.0 Initial",
+    "description": "Initial build of WorkingStudentJobs.de Tier 2 aggregator adapter sub-workflow."
+  }
+}

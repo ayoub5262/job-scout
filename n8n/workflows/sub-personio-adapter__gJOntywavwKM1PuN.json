@@ -2014,15 +2014,18 @@
         },
         {
           "source": "personio",
-          "external_id": "2919773",
-          "canonical_url": "https://personio.jobs.personio.de/job/2919773?language=de",
+          "external_id": "2919731",
+          "canonical_url": "https://personio.jobs.personio.de/job/2919731?language=de",
           "company_name": "Personio SE & Co. KG",
-          "title": "Parent/Posting Senior Payroll Specialist (UKI) (d/f/m)",
-          "city": "London",
+          "title": "Parent: Senior Implementation Specialist (d/f/m) - German Speaking",
+          "city": "Munich",
           "region": null,
           "raw_location": {
-            "office": "London",
-            "additionalOffices": [],
+            "office": "Munich",
+            "additionalOffices": [
+              "Dublin",
+              "Berlin"
+            ],
             "employmentType": "permanent",
             "seniority": "experienced",
             "schedule": "full-time"
@@ -2042,27 +2045,6 @@
           "raw_location": {
             "office": "Dublin",
             "additionalOffices": [],
-            "employmentType": "permanent",
-            "seniority": "experienced",
-            "schedule": "full-time"
-          },
-          "work_mode_hint": null,
-          "description_raw": "",
-          "partner_url": null
-        },
-        {
-          "source": "personio",
-          "external_id": "2919642",
-          "canonical_url": "https://personio.jobs.personio.de/job/2919642?language=de",
-          "company_name": "Personio SE & Co. KG",
-          "title": "Platform Engineer - Infra & Cloud Delivery (d/f/m)",
-          "city": "Berlin",
-          "region": null,
-          "raw_location": {
-            "office": "Berlin",
-            "additionalOffices": [
-              "Dublin"
-            ],
             "employmentType": "permanent",
             "seniority": "experienced",
             "schedule": "full-time"
@@ -2136,6 +2118,28 @@
         },
         {
           "source": "personio",
+          "external_id": "2919730",
+          "canonical_url": "https://personio.jobs.personio.de/job/2919730?language=de",
+          "company_name": "Personio SE & Co. KG",
+          "title": "Senior Customer Onboarding Specialist (d/f/m) - German Speaking",
+          "city": "Munich",
+          "region": null,
+          "raw_location": {
+            "office": "Munich",
+            "additionalOffices": [
+              "Dublin",
+              "Berlin"
+            ],
+            "employmentType": "permanent",
+            "seniority": "experienced",
+            "schedule": "full-time"
+          },
+          "work_mode_hint": null,
+          "description_raw": "",
+          "partner_url": null
+        },
+        {
+          "source": "personio",
           "external_id": "2919628",
           "canonical_url": "https://personio.jobs.personio.de/job/2919628?language=de",
           "company_name": "Personio SE & Co. KG",
@@ -2182,6 +2186,25 @@
           "region": null,
           "raw_location": {
             "office": "Madrid",
+            "additionalOffices": [],
+            "employmentType": "permanent",
+            "seniority": "experienced",
+            "schedule": "full-time"
+          },
+          "work_mode_hint": null,
+          "description_raw": "",
+          "partner_url": null
+        },
+        {
+          "source": "personio",
+          "external_id": "2919773",
+          "canonical_url": "https://personio.jobs.personio.de/job/2919773?language=de",
+          "company_name": "Personio SE & Co. KG",
+          "title": "Senior Payroll Specialist (UKI) (d/f/m)",
+          "city": "London",
+          "region": null,
+          "raw_location": {
+            "office": "London",
             "additionalOffices": [],
             "employmentType": "permanent",
             "seniority": "experienced",
@@ -2353,6 +2376,25 @@
           "region": null,
           "raw_location": {
             "office": "London",
+            "additionalOffices": [],
+            "employmentType": "permanent",
+            "seniority": "experienced",
+            "schedule": "full-time"
+          },
+          "work_mode_hint": null,
+          "description_raw": "",
+          "partner_url": null
+        },
+        {
+          "source": "personio",
+          "external_id": "2925655",
+          "canonical_url": "https://personio.jobs.personio.de/job/2925655?language=de",
+          "company_name": "Personio SE & Co. KG",
+          "title": "Senior Workplace Coordinator(d/f/m)",
+          "city": "Munich",
+          "region": null,
+          "raw_location": {
+            "office": "Munich",
             "additionalOffices": [],
             "employmentType": "permanent",
             "seniority": "experienced",
@@ -2562,7 +2604,7 @@
           "partner_url": null
         }
       ],
-      "fetchedCount": 75,
+      "fetchedCount": 77,
       "byExtId": {
         "342554": {
           "source": "personio",
@@ -3401,27 +3443,6 @@
           "description_raw": "",
           "partner_url": null
         },
-        "2919642": {
-          "source": "personio",
-          "external_id": "2919642",
-          "canonical_url": "https://personio.jobs.personio.de/job/2919642?language=de",
-          "company_name": "Personio SE & Co. KG",
-          "title": "Platform Engineer - Infra & Cloud Delivery (d/f/m)",
-          "city": "Berlin",
-          "region": null,
-          "raw_location": {
-            "office": "Berlin",
-            "additionalOffices": [
-              "Dublin"
-            ],
-            "employmentType": "permanent",
-            "seniority": "experienced",
-            "schedule": "full-time"
-          },
-          "work_mode_hint": null,
-          "description_raw": "",
-          "partner_url": null
-        },
         "2919650": {
           "source": "personio",
           "external_id": "2919650",
@@ -3835,6 +3856,50 @@
           "description_raw": "",
           "partner_url": null
         },
+        "2919730": {
+          "source": "personio",
+          "external_id": "2919730",
+          "canonical_url": "https://personio.jobs.personio.de/job/2919730?language=de",
+          "company_name": "Personio SE & Co. KG",
+          "title": "Senior Customer Onboarding Specialist (d/f/m) - German Speaking",
+          "city": "Munich",
+          "region": null,
+          "raw_location": {
+            "office": "Munich",
+            "additionalOffices": [
+              "Dublin",
+              "Berlin"
+            ],
+            "employmentType": "permanent",
+            "seniority": "experienced",
+            "schedule": "full-time"
+          },
+          "work_mode_hint": null,
+          "description_raw": "",
+          "partner_url": null
+        },
+        "2919731": {
+          "source": "personio",
+          "external_id": "2919731",
+          "canonical_url": "https://personio.jobs.personio.de/job/2919731?language=de",
+          "company_name": "Personio SE & Co. KG",
+          "title": "Parent: Senior Implementation Specialist (d/f/m) - German Speaking",
+          "city": "Munich",
+          "region": null,
+          "raw_location": {
+            "office": "Munich",
+            "additionalOffices": [
+              "Dublin",
+              "Berlin"
+            ],
+            "employmentType": "permanent",
+            "seniority": "experienced",
+            "schedule": "full-time"
+          },
+          "work_mode_hint": null,
+          "description_raw": "",
+          "partner_url": null
+        },
         "2919732": {
           "source": "personio",
           "external_id": "2919732",
@@ -4102,7 +4167,7 @@
           "external_id": "2919773",
           "canonical_url": "https://personio.jobs.personio.de/job/2919773?language=de",
           "company_name": "Personio SE & Co. KG",
-          "title": "Parent/Posting Senior Payroll Specialist (UKI) (d/f/m)",
+          "title": "Senior Payroll Specialist (UKI) (d/f/m)",
           "city": "London",
           "region": null,
           "raw_location": {
@@ -4231,6 +4296,25 @@
             "employmentType": "intern",
             "seniority": "student",
             "schedule": "part-time"
+          },
+          "work_mode_hint": null,
+          "description_raw": "",
+          "partner_url": null
+        },
+        "2925655": {
+          "source": "personio",
+          "external_id": "2925655",
+          "canonical_url": "https://personio.jobs.personio.de/job/2925655?language=de",
+          "company_name": "Personio SE & Co. KG",
+          "title": "Senior Workplace Coordinator(d/f/m)",
+          "city": "Munich",
+          "region": null,
+          "raw_location": {
+            "office": "Munich",
+            "additionalOffices": [],
+            "employmentType": "permanent",
+            "seniority": "experienced",
+            "schedule": "full-time"
           },
           "work_mode_hint": null,
           "description_raw": "",

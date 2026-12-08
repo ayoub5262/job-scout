@@ -1,9 +1,9 @@
 {
-  "updatedAt": "2026-12-08T15:28:39.190Z",
+  "updatedAt": "2026-12-08T18:38:57.057Z",
   "createdAt": "2026-12-07T21:38:56.993Z",
   "id": "C7KlkGM5tHa0EpX2",
   "name": "Job Scout · Main Ingestion",
-  "description": "Twice-daily multi-ATS NRW/Remote job orchestrator (BA, Greenhouse, Lever, Personio): pre-filters & L2-dedups in Postgres, scores via KI:connect, sends Telegram alerts, logs per-source runs & health warnings.",
+  "description": "Twice-daily 13-source NRW/Remote job orchestrator (BA, Greenhouse, Lever, Personio, SmartRecruiters, Ashby, Recruitee, Teamtailor, Workable, Arbeitnow, Remotive, Himalayas, WorkingStudentJobs): pre-filters, L2-dedups, scores via KI:connect, alerts.",
   "active": true,
   "isArchived": false,
   "nodes": [
@@ -188,7 +188,7 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const seedMode = String($env.SEED_MODE || 'true').toLowerCase() === 'true';\nconst staticData = $getWorkflowStaticData('global');\nstaticData.runStartedAt = new Date().toISOString();\nstaticData.sourceMetrics = {};\nstaticData.notifiedIds = [];\nstaticData.dismissedIds = [];\nstaticData.seedMode = seedMode;\n\nconst expectedSources = ['ba', 'greenhouse', 'lever', 'personio'];\nconst items = $input.all();\nconst allPostings = [];\n\nitems.forEach((item, idx) => {\n  const r = item.json || {};\n  const src = String(r.source || expectedSources[idx] || ('unknown_' + idx));\n  const hasErr = Boolean(r.error);\n  const fetched = Number(r.fetched_count || 0);\n  const httpErrs = Number(r.http_error_count || (hasErr ? 1 : 0));\n  const totalReq = Number(r.total_requests || (fetched + httpErrs) || (hasErr ? 1 : 0));\n\n  if (!staticData.sourceMetrics[src]) {\n    staticData.sourceMetrics[src] = {\n      source: src,\n      fetched_count: 0,\n      new_count: 0,\n      filtered_count: 0,\n      duplicate_count: 0,\n      scored_count: 0,\n      notified_count: 0,\n      http_error_count: 0,\n      total_requests: 0,\n      circuit_breaker_tripped: false\n    };\n  }\n  const m = staticData.sourceMetrics[src];\n  m.fetched_count += fetched;\n  m.http_error_count += httpErrs;\n  m.total_requests += totalReq;\n  m.circuit_breaker_tripped = m.circuit_breaker_tripped || Boolean(r.circuit_breaker_tripped) || hasErr;\n\n  if (Array.isArray(r.postings)) {\n    for (const p of r.postings) {\n      if (p) allPostings.push({ ...p, source: p.source || src });\n    }\n  }\n});\n\nif (allPostings.length === 0) {\n  return [{ json: { _empty: true } }];\n}\n\nconst nrwRe = /(nordrhein-westfalen|north rhine-westphalia|\\bnrw\\b|düsseldorf|duesseldorf|köln|koeln|cologne|dortmund|essen|duisburg|bochum|wuppertal|bielefeld|bonn|münster|muenster|mönchengladbach|moenchengladbach|gelsenkirchen|aachen|krefeld|oberhausen|hagen|hamm|mülheim|muelheim|leverkusen|solingen|herne|neuss|paderborn|bottrop|recklinghausen|remscheid|bergisch gladbach|siegen|witten|gütersloh|guetersloh|iserlohn|düren|dueren|ratingen|marl|lünen|luenen|velbert|minden|troisdorf|bocholt)/i;\nconst nonDeRe = /(united states|\\busa\\b|\\bu\\.s\\.\\b|canada|apac|latam|india|australia|singapore|japan|brazil|mexico)/i;\nconst deRegionRe = /(germany|deutschland|emea|europe|\\bdach\\b|\\bde\\b)/i;\nconst remoteRe = /(remote|homeoffice|mobiles arbeiten|ortsunabhängig)/i;\nconst roleIncludeRe = /(werkstudent|working student|junior|trainee|einsteiger|berufseinsteiger|absolvent|studentische hilfskraft|associate|entry[\\s-]level|graduate|young professional|informatiker|fachinformatiker|softwareentwickler|software\\s*engineer|software\\s*developer|backend\\s*(engineer|developer|entwickler)|full[\\s-]?stack\\s*(engineer|developer|entwickler)|ai\\s*(engineer|developer|entwickler)|ki[\\s-]?(entwickler|engineer)|machine\\s*learning\\s*engineer|data\\s*(scientist|engineer|analyst)|cloud\\s*(engineer|entwickler)|devops\\s*engineer|test\\s*automation|qa\\s*engineer|python\\s*(developer|entwickler)|c\\+\\+\\s*(developer|entwickler)|java\\s*(developer|entwickler)|kotlin\\s*(developer|entwickler))/i;\nconst roleExcludeRe = /\\b(senior|sr\\.?|lead|principal|staff|head of|director|vp|chief|cto|manager|teamleiter|abteilungsleiter|ausbildung|azubi|pflichtpraktikum)\\b/i;\n\nconst out = [];\nfor (const p of allPostings) {\n  const title = String(p.title || '');\n  const desc = String(p.description_raw || '');\n  const locText = [\n    String(p.city || ''),\n    typeof p.raw_location === 'string' ? p.raw_location : JSON.stringify(p.raw_location || '')\n  ].join(' ');\n\n  const isNrw = p.region === 'NORDRHEIN_WESTFALEN' || nrwRe.test(locText);\n  const nonDeOnly = nonDeRe.test(locText) && !deRegionRe.test(locText);\n  const isRemoteDe = !nonDeOnly && (p.work_mode_hint === 'REMOTE' || remoteRe.test(title + ' ' + locText + ' ' + desc));\n  const nrwOrRemote = isNrw || isRemoteDe;\n  const roleMatch = roleIncludeRe.test(title) && !roleExcludeRe.test(title);\n  const partnerStub = Boolean(p.partner_url) && desc.trim().length < 300;\n\n  let status = seedMode ? 'baseline_indexed' : 'discovered';\n  let filterReason = null;\n  if (!nrwOrRemote) {\n    status = 'filtered_out';\n    filterReason = 'location_outside_nrw_and_not_remote';\n  } else if (!roleMatch) {\n    status = 'filtered_out';\n    filterReason = 'role_tier_mismatch';\n  } else if (partnerStub) {\n    status = 'filtered_out';\n    filterReason = 'METADATA_ONLY';\n  }\n\n  out.push({\n    json: {\n      _empty: false,\n      source: p.source,\n      external_id: p.external_id,\n      canonical_url: p.canonical_url,\n      company_name: p.company_name,\n      title: p.title,\n      city: p.city,\n      work_mode: p.work_mode_hint,\n      raw_location: p.raw_location,\n      sanitized_markdown: status === 'filtered_out' ? null : desc,\n      status,\n      filter_reason: filterReason,\n      description_raw: desc\n    }\n  });\n}\nreturn out;"
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst seedMode = String($env.SEED_MODE || '').toLowerCase() === 'true';\nstaticData.seedMode = seedMode;\nstaticData.runStartedAt = new Date().toISOString();\nstaticData.notifiedIds = [];\nstaticData.dismissedIds = [];\n\nconst sourceMetrics = {};\nconst allPostings = [];\n\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  const src = String(j.source || 'unknown');\n  if (j.source) {\n    sourceMetrics[src] = {\n      source: src,\n      fetched_count: Number(j.fetched_count || 0),\n      new_count: 0,\n      filtered_count: 0,\n      duplicate_count: 0,\n      scored_count: 0,\n      notified_count: 0,\n      http_error_count: Number(j.http_error_count || 0),\n      total_requests: Number(j.total_requests || 0),\n      circuit_breaker_tripped: Boolean(j.circuit_breaker_tripped)\n    };\n  }\n  const arr = Array.isArray(j.postings) ? j.postings : [];\n  for (const p of arr) {\n    if (p && p.external_id) allPostings.push(p);\n  }\n}\n\nstaticData.sourceMetrics = sourceMetrics;\n\nif (allPostings.length === 0) {\n  return [{ json: { _empty: true } }];\n}\n\nconst nrwRe = /(nordrhein-westfalen|north rhine-westphalia|\\bnrw\\b|düsseldorf|duesseldorf|köln|koeln|cologne|dortmund|essen|bochum|bonn|duisburg|wuppertal|bielefeld|münster|muenster|aachen|gelsenkirchen|mönchengladbach|moenchengladbach|krefeld|oberhausen|hagen|hamm|mülheim|muelheim|leverkusen|solingen|herne|neuss|paderborn|recklinghausen|bottrop|remscheid|bergisch gladbach|siegen|witten|iserlohn|düren|dueren|ratingen|marl|lünen|luenen|velbert|minden|gütersloh|guetersloh|moers|troisdorf)/i;\nconst nonDeRe = /(\\busa\\b|united states|us only|usa only|north america|americas|\\best\\b|\\bpst\\b|\\bcst\\b|\\bmst\\b|new york|san francisco|chicago|boston|seattle|austin|los angeles|uk only|united kingdom|london|paris|amsterdam|netherlands|nederland|rotterdam|utrecht|eindhoven|den haag|poland|warsaw|spain|madrid|barcelona|denmark|copenhagen|københavn|sweden|stockholm|norway|oslo|finland|helsinki|france|italy|milan|rome|austria|österreich|vienna|wien|graz|linz|salzburg|switzerland|schweiz|zurich|zürich|basel|bern|geneva|genf|belgium|brussels|antwerp|luxembourg|ireland|dublin|portugal|lisbon|czech|prague|canada|toronto|vancouver|apac|latam|india|australia|singapore|japan|brazil|mexico)/i;\nconst deRegionRe = /(germany|deutschland|emea|europe|\\bdach\\b|\\bde\\b|worldwide|anywhere|global|\\bcet\\b|\\bcest\\b)/i;\nconst remoteRe = /(remote|homeoffice|mobiles arbeiten|ortsunabhängig)/i;\nconst roleIncludeRe = /(werkstudent|working student|junior|trainee|einsteiger|berufseinsteiger|absolvent|studentische hilfskraft|associate|entry[\\s-]level|graduate|young professional|informatiker|fachinformatiker|softwareentwickler|software\\s*engineer|software\\s*developer|backend\\s*(engineer|developer|entwickler)|full[\\s-]?stack\\s*(engineer|developer|entwickler)|ai\\s*(engineer|developer|entwickler)|ki[\\s-]?(entwickler|engineer)|machine\\s*learning\\s*engineer|data\\s*(scientist|engineer|analyst)|cloud\\s*(engineer|entwickler)|devops\\s*engineer|test\\s*automation|qa\\s*engineer|python\\s*(developer|entwickler)|c\\+\\+\\s*(developer|entwickler)|java\\s*(developer|entwickler)|kotlin\\s*(developer|entwickler))/i;\nconst roleExcludeRe = /\\b(senior|sr\\.?|lead|principal|staff|head of|director|vp|chief|cto|manager|teamleiter|abteilungsleiter|ausbildung|azubi|pflichtpraktikum)\\b/i;\n\nconst out = [];\nfor (const p of allPostings) {\n  const title = String(p.title || '');\n  const desc = String(p.description_raw || '');\n  const locText = [\n    String(p.city || ''),\n    typeof p.raw_location === 'string' ? p.raw_location : JSON.stringify(p.raw_location || '')\n  ].join(' ');\n\n  const isNrw = p.region === 'NORDRHEIN_WESTFALEN' || nrwRe.test(locText);\n  const nonDeOnly = nonDeRe.test(locText) && !deRegionRe.test(locText);\n  const isRemoteDe = !nonDeOnly && p.work_mode_hint !== 'ONSITE' && (p.work_mode_hint === 'REMOTE' || remoteRe.test(title + ' ' + locText + ' ' + desc));\n  const nrwOrRemote = isNrw || isRemoteDe;\n  const roleMatch = roleIncludeRe.test(title) && !roleExcludeRe.test(title);\n  const partnerStub = Boolean(p.partner_url) && desc.trim().length < 300;\n\n  let status = seedMode ? 'baseline_indexed' : 'discovered';\n  let filterReason = null;\n  if (!nrwOrRemote) {\n    status = 'filtered_out';\n    filterReason = 'location_outside_nrw_and_not_remote';\n  } else if (!roleMatch) {\n    status = 'filtered_out';\n    filterReason = 'role_tier_mismatch';\n  } else if (partnerStub) {\n    status = 'filtered_out';\n    filterReason = 'METADATA_ONLY';\n  }\n\n  out.push({\n    json: {\n      _empty: false,\n      source: p.source,\n      external_id: p.external_id,\n      canonical_url: p.canonical_url,\n      company_name: p.company_name,\n      title: p.title,\n      city: p.city,\n      work_mode: p.work_mode_hint,\n      raw_location: p.raw_location,\n      sanitized_markdown: status === 'filtered_out' ? null : desc,\n      status,\n      filter_reason: filterReason,\n      description_raw: desc\n    }\n  });\n}\nreturn out;"
       }
     },
     {
@@ -646,7 +646,7 @@
     },
     {
       "id": "242110bf-b138-4410-9cd5-b3b4f075ebb4",
-      "name": "Merge Adapter Results",
+      "name": "Merge Existing ATS",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3.3,
       "position": [
@@ -711,6 +711,372 @@
       "onError": "continueRegularOutput",
       "executeOnce": true,
       "webhookId": "5ed8c104-7740-4247-b5cd-bae10103588a"
+    },
+    {
+      "id": "e698c02e-5f52-4998-86de-e41524a5f3a8",
+      "name": "Merge New Tier 1 ATS",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        976,
+        680
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 5
+      }
+    },
+    {
+      "id": "7b85c4c3-4984-4b88-8738-2cc96325dee8",
+      "name": "Merge Tier 2 Aggregators",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        976,
+        980
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 4
+      }
+    },
+    {
+      "id": "701abacf-9bea-4cbb-8213-c60a85dc1f36",
+      "name": "Merge All Adapter Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        1180,
+        680
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 3
+      }
+    },
+    {
+      "id": "eb3da5e3-8931-4fb8-a817-521d84365b47",
+      "name": "Run SmartRecruiters Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        520
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LR14rfM8IXlz36iX"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "config",
+              "id": "config",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "config": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).smartrecruiters || {} }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "240f407b-2403-48ca-a5a0-18512010f5da",
+      "name": "Run Ashby Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        600
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "kZsE0evfsKK8qVvB"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "boards",
+              "id": "boards",
+              "required": false,
+              "type": "array"
+            }
+          ],
+          "value": {
+            "boards": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).ashby || [] }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "2485ed5e-c2da-44b4-8945-3be534959f65",
+      "name": "Run Recruitee Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        680
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vy8ZgGC0WZuukSXu"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "boards",
+              "id": "boards",
+              "required": false,
+              "type": "array"
+            }
+          ],
+          "value": {
+            "boards": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).recruitee || [] }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "85584c86-6bb8-4652-80cd-401f381ff47b",
+      "name": "Run Teamtailor Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        760
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tFYifgm0AZmu4JnE"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "boards",
+              "id": "boards",
+              "required": false,
+              "type": "array"
+            }
+          ],
+          "value": {
+            "boards": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).teamtailor || [] }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "af03e5ea-4f04-4875-b542-eab1618dccca",
+      "name": "Run Workable Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        840
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "DErelgXaVIWs89NW"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "boards",
+              "id": "boards",
+              "required": false,
+              "type": "array"
+            }
+          ],
+          "value": {
+            "boards": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).workable || [] }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "eac9587c-0c7d-4a59-a9f8-dd22d0d0ab4e",
+      "name": "Run Arbeitnow Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        920
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "XmNRPvMI084uJVeK"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "config",
+              "id": "config",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "config": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).arbeitnow || {} }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "9bedb57f-443d-43c7-8fe1-5ee6883dd20b",
+      "name": "Run Remotive Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        1000
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "Ou7smRdv43FwWsNS"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "config",
+              "id": "config",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "config": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).remotive || {} }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "9e731887-1ada-41ea-846a-92e3a85c59f0",
+      "name": "Run Himalayas Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        1080
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu16FEds7CgPFr9t"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "config",
+              "id": "config",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "config": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).himalayas || {} }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "70039f83-d77a-4f46-9266-d8762000dd5e",
+      "name": "Run WorkingStudentJobs Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        1160
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "XEE6sf6XOVQOghtN"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "config",
+              "id": "config",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "config": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).workingstudentjobs || {} }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -933,6 +1299,51 @@
             "node": "Run Personio Adapter",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Run SmartRecruiters Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Ashby Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Recruitee Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Teamtailor Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Workable Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Arbeitnow Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Remotive Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Himalayas Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run WorkingStudentJobs Adapter",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -941,7 +1352,7 @@
       "main": [
         [
           {
-            "node": "Merge Adapter Results",
+            "node": "Merge Existing ATS",
             "type": "main",
             "index": 0
           }
@@ -952,7 +1363,7 @@
       "main": [
         [
           {
-            "node": "Merge Adapter Results",
+            "node": "Merge Existing ATS",
             "type": "main",
             "index": 1
           }
@@ -963,7 +1374,7 @@
       "main": [
         [
           {
-            "node": "Merge Adapter Results",
+            "node": "Merge Existing ATS",
             "type": "main",
             "index": 2
           }
@@ -974,20 +1385,9 @@
       "main": [
         [
           {
-            "node": "Merge Adapter Results",
+            "node": "Merge Existing ATS",
             "type": "main",
             "index": 3
-          }
-        ]
-      ]
-    },
-    "Merge Adapter Results": {
-      "main": [
-        [
-          {
-            "node": "Pre-Filter & Classify Postings",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -1008,6 +1408,149 @@
         [
           {
             "node": "Send Health Warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run SmartRecruiters Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge New Tier 1 ATS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Ashby Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge New Tier 1 ATS",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Run Recruitee Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge New Tier 1 ATS",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Run Teamtailor Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge New Tier 1 ATS",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Run Workable Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge New Tier 1 ATS",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "Run Arbeitnow Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge Tier 2 Aggregators",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Remotive Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge Tier 2 Aggregators",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Run Himalayas Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge Tier 2 Aggregators",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Run WorkingStudentJobs Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge Tier 2 Aggregators",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Merge Existing ATS": {
+      "main": [
+        [
+          {
+            "node": "Merge All Adapter Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge New Tier 1 ATS": {
+      "main": [
+        [
+          {
+            "node": "Merge All Adapter Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Tier 2 Aggregators": {
+      "main": [
+        [
+          {
+            "node": "Merge All Adapter Results",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge All Adapter Results": {
+      "main": [
+        [
+          {
+            "node": "Pre-Filter & Classify Postings",
             "type": "main",
             "index": 0
           }
@@ -1064,9 +1607,9 @@
       "description": "Applies cron jitter, loads candidate_profile.json & sources.json, and opens a source_runs row"
     }
   ],
-  "versionId": "eb86ee26-5831-4a87-8330-442cac814a81",
-  "activeVersionId": "eb86ee26-5831-4a87-8330-442cac814a81",
-  "versionCounter": 7,
+  "versionId": "f169a1de-7684-421b-9982-5d44848f3022",
+  "activeVersionId": "f169a1de-7684-421b-9982-5d44848f3022",
+  "versionCounter": 9,
   "triggerCount": 1,
   "sourceWorkflowId": null,
   "tags": [
@@ -1098,7 +1641,7 @@
     }
   ],
   "versionMetadata": {
-    "name": "v1.2 Trainee & Vollzeit filter",
-    "description": "Expand Pre-Filter & Classify Postings roleIncludeRe/roleExcludeRe for Trainee and non-senior full-time Informatik roles."
+    "name": "Tighten non-DE and ONSITE pre-filter",
+    "description": "Add umlaut/local non-DE tokens and prevent ONSITE roles from being promoted to remote via description text."
   }
 }

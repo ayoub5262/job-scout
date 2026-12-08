@@ -24,10 +24,9 @@ Automate the discovery, normalization, cross-source deduplication, and contextua
 ```text
 +-------------------------------------------------------------------------------------+
 |                   INCOMING PUBLIC DATA SOURCES (Adapter Pattern)                    |
-|  - Bundesagentur für Arbeit REST API (/pc/v6/jobs -> /pc/v4/jobdetails/{b64_refnr}) |
-|  - Greenhouse Boards JSON API (/v1/boards/{token}/jobs?content=true)                |
-|  - Lever Postings JSON API (api.eu.lever.co & api.lever.co ?mode=json)              |
-|  - Personio Public XML Feeds ({company}.jobs.personio.de/xml?language=de)           |
+|  Tier 1 (Direct ATS): Bundesagentur REST, Greenhouse, Lever (EU/Global), Personio XML,|
+|    SmartRecruiters (2-step), Ashby, Recruitee, Teamtailor RSS, Workable               |
+|  Tier 2 (Public Aggregators): Arbeitnow, Remotive, Himalayas, WorkingStudentJobs      |
 +------------------------------------------+------------------------------------------+
                                            |
                                            | Polled via Cron (1-2x / day + jitter)
@@ -83,6 +82,17 @@ Applicant Tracking Systems (ATS) do not share a uniform JSON schema. Each source
 | **Greenhouse** | `GET https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` | Single unauthenticated JSON fetch returning full HTML descriptions in `content`, office locations, and `absolute_url`. |
 | **Lever** | `GET https://api.eu.lever.co/v0/postings/{slug}?mode=json`<br>*(or `api.lever.co`)* | Must support both **EU (`api.eu.lever.co`)** and global endpoints, as many German employers host on Lever's EU cluster. Returns structured `lists` (requirements/tasks) and `descriptionPlain`. |
 | **Personio** | `GET https://{company}.jobs.personio.de/xml?language=de` | Exposes an **XML feed** (`<workzag-jobs><position>`), not JSON, containing `<![CDATA[...]]>` HTML blocks. Only polled when enabled by the employer and permitted by `robots.txt`. |
+| **SmartRecruiters** | **Two-step REST JSON:**<br>1. `GET /v1/companies/{slug}/postings?country=de&limit=100`<br>2. `GET /v1/companies/{slug}/postings/{id}` | Runs early NRW/Remote + role-tier filtering and L1 dedup **before** Step-2 detail fetches (`max_details_per_run: 40`). |
+| **Ashby** | `GET https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true` | Single unauthenticated JSON fetch returning `jobs[]` with `descriptionHtml`, `workplaceType`, and optional compensation. |
+| **Recruitee** | `GET https://{slug}.recruitee.com/api/offers` | Checks 24h cached `robots.txt` and `TDM-Reservation` headers before polling `offers[]`. |
+| **Teamtailor** | `GET https://{slug}.teamtailor.com/jobs.rss?per_page=100` | Checks 24h cached `robots.txt` and `TDM-Reservation` headers before polling RSS XML (`tt:locations`, `remoteStatus`) parsed with native n8n `XML` node. |
+| **Workable** | `GET https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true` | Public widget JSON returning `jobs[]` with full HTML `description`, `telecommuting`, and `city`/`country`. |
+| **Arbeitnow** | `GET https://www.arbeitnow.com/api/job-board-api?page=1..3` | Public German/EU job board JSON API (`data[]` with `remote`, `location`, `tags`, `description`). |
+| **Remotive** | `GET https://remotive.com/api/remote-jobs?category=...` | Public remote-jobs JSON API; filters DE/EU/Worldwide-compatible roles and preserves Remotive attribution URLs. |
+| **Himalayas** | `GET https://himalayas.app/jobs/api/search?country=DE&page=...` | Public remote-jobs JSON API; filters `locationRestrictions` / `timezoneRestrictions` for DE/Europe/CET/unrestricted roles. |
+| **WorkingStudentJobs** | `GET https://www.workingstudentjobs.de/api/v1/jobs?ref=jobscout-personal` | Cursor-paginated (`links.next`) public German *Werkstudent* API (`Content-Signal: ai-input=yes`); synthesizes structured Markdown from `details`, `skills`, and `languages`. |
+
+> **Orchestration Note (`Merge` v3.3 Tree):** Because `n8n-nodes-base.merge` v3.3 caps `numberInputs` at `10`, `Job Scout · Main Ingestion` fans in all 13 adapters through a 2-stage Merge tree (`Merge Existing ATS (4)` + `Merge New Tier 1 ATS (5)` + `Merge Tier 2 Aggregators (4)` → `Merge All Adapter Results (3)`).
 
 > **Scope Exclusion (Workday & Closed Portals):** Workday (`myworkdayjobs.com`) lacks a documented public feed and relies on tenant-specific internal XHR endpoints (`POST /wday/cxs/...`) frequently restricted by Terms of Service. Undocumented XHR scraping is excluded by design to preserve reliability and `§ 44b Abs. 3 UrhG` compliance.
 
@@ -141,7 +151,7 @@ discovered ──► filtered_out (location / blocklist / partner stub)
 ### 5.1 Access Legality (`§ 202a StGB` – Ausspähen von Daten)
 
 - **Rule:** Circumventing authentication barriers or technical access controls is prohibited.
-- **Implementation:** The pipeline queries strictly public, unauthenticated career feeds (`rest.arbeitsagentur.de`, Greenhouse Boards API, Lever Postings API, Personio `/xml`). No credentialed scraping, CAPTCHA solvers, stealth headless browsers, or residential proxy rotators are used.
+- **Implementation:** The pipeline queries strictly public, unauthenticated career feeds (`rest.arbeitsagentur.de`, Greenhouse, Lever, Personio, SmartRecruiters, Ashby, Recruitee, Teamtailor, Workable, Arbeitnow, Remotive, Himalayas, WorkingStudentJobs). No credentialed scraping, CAPTCHA solvers, stealth headless browsers, or residential proxy rotators are used.
 
 ### 5.2 Copyright, Database Rights & TDM Opt-Outs (`§§ 87a ff., § 44b UrhG`)
 

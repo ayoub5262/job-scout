@@ -61,5 +61,70 @@
     { "slug": "sipgate", "name": "sipgate GmbH" },
     { "slug": "clark", "name": "CLARK" },
     { "slug": "personio", "name": "Personio" }
-  ]
+  ],
+  "smartrecruiters": {
+    "country": "de",
+    "max_pages_per_board": 2,
+    "max_details_per_run": 40,
+    "boards": [
+      { "slug": "BoschGroup", "name": "Bosch" },
+      { "slug": "Continental", "name": "Continental" },
+      { "slug": "Eurofins", "name": "Eurofins" },
+      { "slug": "DeliveryHero", "name": "Delivery Hero" },
+      { "slug": "WesternDigital", "name": "Western Digital" }
+    ]
+  },
+  "ashby": [
+    { "slug": "n8n", "name": "n8n" },
+    { "slug": "deepslate", "name": "Deepslate" },
+    { "slug": "netbird", "name": "NetBird" },
+    { "slug": "kombo", "name": "Kombo" },
+    { "slug": "almedia", "name": "Almedia" },
+    { "slug": "linear", "name": "Linear" },
+    { "slug": "posthog", "name": "PostHog" },
+    { "slug": "supabase", "name": "Supabase" },
+    { "slug": "sentry", "name": "Sentry" },
+    { "slug": "elevenlabs", "name": "ElevenLabs" }
+  ],
+  "recruitee": [
+    { "slug": "epilot", "name": "epilot GmbH" },
+    { "slug": "onlinedialog", "name": "OnlineDialog GmbH" },
+    { "slug": "sofatutor", "name": "sofatutor GmbH" }
+  ],
+  "teamtailor": [
+    { "slug": "orderyoyo", "name": "OrderYOYO" },
+    { "slug": "leyton", "name": "Leyton" },
+    { "slug": "storytel", "name": "Storytel" },
+    { "slug": "funnel", "name": "Funnel" }
+  ],
+  "workable": [
+    { "slug": "modash", "name": "Modash" },
+    { "slug": "usercentrics", "name": "Usercentrics" },
+    { "slug": "1global", "name": "1GLOBAL" },
+    { "slug": "xcelirate", "name": "Xcelirate" },
+    { "slug": "spd-technology", "name": "SPD Technology" },
+    { "slug": "focusrite", "name": "Focusrite" }
+  ],
+  "arbeitnow": {
+    "enabled": true,
+    "max_pages": 3
+  },
+  "remotive": {
+    "enabled": true,
+    "categories": ["software-development", "devops", "data"]
+  },
+  "himalayas": {
+    "enabled": true,
+    "max_pages_per_query": 2,
+    "queries": [
+      { "country": "DE" },
+      { "q": "software", "worldwide": true }
+    ]
+  },
+  "workingstudentjobs": {
+    "enabled": true,
+    "ref": "jobscout-personal",
+    "max_pages": 3,
+    "allowed_fields": ["tech", "engineering", "research"]
+  }
 }

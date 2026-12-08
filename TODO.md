@@ -14,6 +14,15 @@ Tracks implementation of [architecture.md](architecture.md) across Phase 1 (Mile
   - `Job Scout · Sub · Greenhouse Adapter`: `YRUhQwcK7TG3fONa` *(published, tags: `jobscout`, `subworkflow`)*
   - `Job Scout · Sub · Lever Adapter`: `5RMlauBuQbwymmky` *(published, tags: `jobscout`, `subworkflow`)*
   - `Job Scout · Sub · Personio Adapter`: `gJOntywavwKM1PuN` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · SmartRecruiters Adapter`: `LR14rfM8IXlz36iX` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · Ashby Adapter`: `kZsE0evfsKK8qVvB` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · Recruitee Adapter`: `vy8ZgGC0WZuukSXu` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · Teamtailor Adapter`: `tFYifgm0AZmu4JnE` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · Workable Adapter`: `DErelgXaVIWs89NW` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · Arbeitnow Adapter`: `XmNRPvMI084uJVeK` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · Remotive Adapter`: `Ou7smRdv43FwWsNS` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · Himalayas Adapter`: `qu16FEds7CgPFr9t` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · WorkingStudentJobs Adapter`: `XEE6sf6XOVQOghtN` *(published, tags: `jobscout`, `subworkflow`)*
   - `Job Scout · Nightly TTL Cleanup`: `Y4kEUIoFVDYyodJE` *(published, tag: `jobscout`, daily `03:15` Europe/Berlin)*
   - `Job Scout · Main Ingestion`: `C7KlkGM5tHa0EpX2` *(published, tag: `jobscout`)*
   - `Job Scout · Tool · Get Job & Evaluation`: `qNI6JwlCQQ5JknDA` *(published, tags: `jobscout`, `subworkflow`, `tool`)*
@@ -90,6 +99,25 @@ Tracks implementation of [architecture.md](architecture.md) across Phase 1 (Mile
 - [x] Add 3 Agent skills: `analyze-job` (`/analyze <job_id>`), `draft-cover-letter` (`/coverletter <job_id>` with `references/cover_letter_style.md` & PII placeholders), and `blacklist-company` (`/blacklist <company>`)
 - [x] Connect native **n8n Agent Telegram channel** (`oYK7lqpszFexIwz1`, `accessMode: "private"`, `allowedUsers: ["5425985579"]`) — uses automatic `getUpdates` long-polling on localhost (no public webhook/tunnel required, no conflict with `Main Ingestion`'s stateless `sendMessage`)
 - [x] Verify `/analyze 105`, `/coverletter 105`, `/blacklist Test Probe Agency GmbH`, `"Mark job 104 as saved"` via `call_agent`, confirm `jobscout_hermes` RBAC denies `DELETE`/`DROP`, publish Agent (`bbbc884c-9c86-4f1d-90fe-b57fa3d540d0`), verify `@job_hunter_ayoub_bot` polling in n8n logs, and export all 12 active workflows (0 `pinData`)
+
+---
+
+## Phase 1 · Milestone 3 — Tier 1 & Tier 2 13-Source Expansion
+
+- [x] Live-verify and add 9 legal, public, unauthenticated sources to `config/sources.json` (5 Tier 1 direct ATS + 4 Tier 2 public aggregators, `HTTP 200`, `TDM-Reservation: None`)
+- [x] Build & publish 5 Tier 1 ATS sub-workflow adapters (`errorWorkflow: g6qa4e5XqLAKtO9R`, `jobscout_ingest`, L1 dedup + blocklist, 2–5s jitter, 3-error circuit breaker):
+  - `Job Scout · Sub · SmartRecruiters Adapter` (`LR14rfM8IXlz36iX` — 2-step REST `/v1/companies/{slug}/postings?country=de` with early NRW/Remote + role-tier filter + L1 dedup before `/postings/{id}`, capped `max_details_per_run: 40`)
+  - `Job Scout · Sub · Ashby Adapter` (`kZsE0evfsKK8qVvB` — `api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true`)
+  - `Job Scout · Sub · Recruitee Adapter` (`vy8ZgGC0WZuukSXu` — 24h cached `robots.txt` + `TDM-Reservation` gate → `{slug}.recruitee.com/api/offers`)
+  - `Job Scout · Sub · Teamtailor Adapter` (`tFYifgm0AZmu4JnE` — 24h cached `robots.txt` + `TDM-Reservation` gate → `{slug}.teamtailor.com/jobs.rss?per_page=100` + native `XML` node)
+  - `Job Scout · Sub · Workable Adapter` (`DErelgXaVIWs89NW` — `apply.workable.com/api/v1/widget/accounts/{slug}?details=true`)
+- [x] Build & publish 4 Tier 2 public aggregator sub-workflow adapters:
+  - `Job Scout · Sub · Arbeitnow Adapter` (`XmNRPvMI084uJVeK` — `www.arbeitnow.com/api/job-board-api?page=1..3`)
+  - `Job Scout · Sub · Remotive Adapter` (`Ou7smRdv43FwWsNS` — `remotive.com/api/remote-jobs?category=...`, DE/EU/Worldwide filter, preserves Remotive attribution URL)
+  - `Job Scout · Sub · Himalayas Adapter` (`qu16FEds7CgPFr9t` — `himalayas.app/jobs/api/search`, DE/Europe/CET/unrestricted filter, `encodeURIComponent` query builder)
+  - `Job Scout · Sub · WorkingStudentJobs Adapter` (`XEE6sf6XOVQOghtN` — `www.workingstudentjobs.de/api/v1/jobs?ref=jobscout-personal`, cursor pagination, structured Markdown synthesis from `details` + `skills` + `languages`)
+- [x] Wire all 13 adapters into `Job Scout · Main Ingestion` (`C7KlkGM5tHa0EpX2`) via a 2-stage `Merge` v3.3 tree (`Merge Existing ATS (4)` + `Merge New Tier 1 ATS (5)` + `Merge Tier 2 Aggregators (4)` → `Merge All Adapter Results (3)`), and tighten `Pre-Filter & Classify Postings` (`nonDeRe` umlaut/local spellings + `work_mode_hint !== 'ONSITE'` guard)
+- [x] Verify `SEED_MODE=true` backfill & L1/L2 dedup across all 13 sources (exec `54` seeded 12 sources; exec `69` seeded `himalayas` `80` fetched / `80` new / `24` `baseline_indexed` and returned `new_count = 0` via L1 dedup across all 12 previously seeded sources with `0` HTTP errors and `0` new DLQ entries; L2 dedup verified via `alternate_urls`), restored `SEED_MODE=false`, and exported all **21** active workflows (`0` `pinData`)
 
 ---
 

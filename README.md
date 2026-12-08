@@ -2,7 +2,7 @@
 
 Self-hosted, GDPR-compliant job discovery and rubric-calibrated LLM scoring pipeline built on **PostgreSQL 16** and **n8n (`3.4.5`)**, with Telegram alerts. See [architecture.md](architecture.md) for full design details and [TODO.md](TODO.md) for implementation progress.
 
-> **Status:** **Phase 1 (Milestones 1 & 2)** is live and published — covering PostgreSQL 16 + n8n `3.4.5`, all 4 ATS adapters (Bundesagentur für Arbeit, Greenhouse, Lever EU/Global, Personio XML), L1/L2 deduplication, `KI:connect` `qwen3.8-27b` rubric scoring, Telegram alerts, nightly GDPR 30-day TTL cleanup, and zero-yield/error-rate health alerts. **Phase 2** (first-class n8n Conversational Agent) is tracked in [TODO.md](TODO.md).
+> **Status:** **Phase 1 (Milestones 1–3) & Phase 2** are live and published — covering PostgreSQL 16 + n8n `3.4.5`, **13 public job sources** (4 original + 5 Tier 1 ATS + 4 Tier 2 aggregators), L1/L2 deduplication, `KI:connect` `qwen3.8-27b` rubric scoring, Telegram alerts, nightly GDPR 30-day TTL cleanup, zero-yield/error-rate health alerts, and the first-class **n8n Conversational Agent** (`Job Scout Assistant`). See [TODO.md](TODO.md) for Phase 3 enhancements.
 
 ## Project Structure
 
@@ -20,13 +20,22 @@ Self-hosted, GDPR-compliant job discovery and rubric-calibrated LLM scoring pipe
 │   ├── 001_schema.sql              # jobs, job_evaluations, company_blocklist, ingestion_dlq, source_runs
 │   ├── 002_functions.sql           # Normalization, L1/L2 dedup, upsert, TTL cleanup
 │   └── 003_roles.sh                # Least-privilege jobscout_ingest & jobscout_hermes roles
-├── n8n/workflows/                  # Exported n8n workflows (<slug>__<id>.json, pinData stripped)
+├── n8n/workflows/                  # Exported 21 active workflows (<slug>__<id>.json, pinData stripped)
 │   ├── main-ingestion__C7KlkGM5tHa0EpX2.json
 │   ├── sub-score-job__SOr0qEUUm7yWmSNm.json
 │   ├── sub-ba-adapter__sEsWVdx369L8MzMn.json
 │   ├── sub-greenhouse-adapter__YRUhQwcK7TG3fONa.json
 │   ├── sub-lever-adapter__5RMlauBuQbwymmky.json
 │   ├── sub-personio-adapter__gJOntywavwKM1PuN.json
+│   ├── sub-smartrecruiters-adapter__LR14rfM8IXlz36iX.json
+│   ├── sub-ashby-adapter__kZsE0evfsKK8qVvB.json
+│   ├── sub-recruitee-adapter__vy8ZgGC0WZuukSXu.json
+│   ├── sub-teamtailor-adapter__tFYifgm0AZmu4JnE.json
+│   ├── sub-workable-adapter__DErelgXaVIWs89NW.json
+│   ├── sub-arbeitnow-adapter__XmNRPvMI084uJVeK.json
+│   ├── sub-remotive-adapter__Ou7smRdv43FwWsNS.json
+│   ├── sub-himalayas-adapter__qu16FEds7CgPFr9t.json
+│   ├── sub-workingstudentjobs-adapter__XEE6sf6XOVQOghtN.json
 │   ├── nightly-ttl-cleanup__Y4kEUIoFVDYyodJE.json
 │   ├── error-handler__g6qa4e5XqLAKtO9R.json
 │   ├── tool-get-job-and-evaluation__qNI6JwlCQQ5JknDA.json
@@ -42,14 +51,27 @@ Self-hosted, GDPR-compliant job discovery and rubric-calibrated LLM scoring pipe
 
 | Workflow | ID | Role |
 |---|---|---|
-| **Job Scout · Main Ingestion** | `C7KlkGM5tHa0EpX2` | Twice-daily schedule (`07:10` / `18:40` `Europe/Berlin`, 0–20 min production jitter), loads config, runs all 4 ATS adapters via `Merge(4)`, pre-filters & L2-dedups in Postgres, enforces `SEED_MODE` and `MAX_LLM_EVALS_PER_RUN`, sends Telegram alerts/digests (`[#id]` + `/analyze <id>`), records per-source `source_runs`, and triggers `[WARN] Source Adapter Degraded` health alerts (3 consecutive 0-yield runs or `>20%` error rate). |
+| **Job Scout · Main Ingestion** | `C7KlkGM5tHa0EpX2` | Twice-daily schedule (`07:10` / `18:40` `Europe/Berlin`, 0–20 min production jitter), loads config, runs all 13 source adapters via a 2-stage `Merge` tree, pre-filters & L2-dedups in Postgres, enforces `SEED_MODE` and `MAX_LLM_EVALS_PER_RUN`, sends Telegram alerts/digests (`[#id]` + `/analyze <id>`), records per-source `source_runs`, and triggers `[WARN] Source Adapter Degraded` health alerts (3 consecutive 0-yield runs or `>20%` error rate). |
 | **Job Scout · Sub · BA Adapter** | `sEsWVdx369L8MzMn` | Polls Bundesagentur `/pc/v6/jobs`, runs L1 + `company_blocklist` filtering before `/pc/v4/jobdetails/{b64}` fetches (2–5s jitter, 3-error circuit breaker, safe 0-new-IDs branch). |
 | **Job Scout · Sub · Greenhouse Adapter** | `YRUhQwcK7TG3fONa` | Polls configured Greenhouse Boards API endpoints (`?content=true`), unescapes HTML entities, strips tracking params, enforces 2–5s jitter + 3-error circuit breaker, and runs L1 + blocklist dedup. |
 | **Job Scout · Sub · Lever Adapter** | `5RMlauBuQbwymmky` | Polls configured Lever EU (`api.eu.lever.co`) and global (`api.lever.co`) postings APIs (`?mode=json`), maps `lists` + `descriptionPlain`, enforces 2–5s jitter + 3-error circuit breaker, and runs L1 + blocklist dedup. |
 | **Job Scout · Sub · Personio Adapter** | `gJOntywavwKM1PuN` | Checks cached `robots.txt` (24h TTL) and `TDM-Reservation` headers before polling `{slug}.jobs.personio.de/xml?language=de`, parses feeds with native n8n `XML` node, enforces 2–5s jitter + 3-error circuit breaker, and runs L1 + blocklist dedup. |
+| **Job Scout · Sub · SmartRecruiters Adapter** | `LR14rfM8IXlz36iX` | Two-step REST adapter (`/v1/companies/{slug}/postings?country=de`); applies early NRW/Remote + role-tier filter and L1 + blocklist dedup before Step-2 `/postings/{id}` fetches (capped `max_details_per_run: 40`). |
+| **Job Scout · Sub · Ashby Adapter** | `kZsE0evfsKK8qVvB` | Polls Ashby public job board API (`api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true`), enforces 2–5s jitter + circuit breaker, and runs L1 + blocklist dedup. |
+| **Job Scout · Sub · Recruitee Adapter** | `vy8ZgGC0WZuukSXu` | Checks 24h cached `robots.txt` + `TDM-Reservation` headers before polling `{slug}.recruitee.com/api/offers`, enforces 2–5s jitter + circuit breaker, and runs L1 + blocklist dedup. |
+| **Job Scout · Sub · Teamtailor Adapter** | `tFYifgm0AZmu4JnE` | Checks 24h cached `robots.txt` + `TDM-Reservation` headers before polling `{slug}.teamtailor.com/jobs.rss?per_page=100`, parses RSS with native `XML` node, and runs L1 + blocklist dedup. |
+| **Job Scout · Sub · Workable Adapter** | `DErelgXaVIWs89NW` | Polls Workable public widget API (`apply.workable.com/api/v1/widget/accounts/{slug}?details=true`), enforces 2–5s jitter + circuit breaker, and runs L1 + blocklist dedup. |
+| **Job Scout · Sub · Arbeitnow Adapter** | `XmNRPvMI084uJVeK` | Polls Arbeitnow public job board API (`www.arbeitnow.com/api/job-board-api?page=1..3`), enforces 2–5s jitter + circuit breaker, and runs L1 + blocklist dedup. |
+| **Job Scout · Sub · Remotive Adapter** | `Ou7smRdv43FwWsNS` | Polls Remotive public remote-jobs API (`remotive.com/api/remote-jobs?category=...`), filters DE/EU/Worldwide-compatible roles, preserves attribution URLs, and runs L1 + blocklist dedup. |
+| **Job Scout · Sub · Himalayas Adapter** | `qu16FEds7CgPFr9t` | Polls Himalayas public search API (`himalayas.app/jobs/api/search`), filters DE/Europe/CET/unrestricted roles, and runs L1 + blocklist dedup. |
+| **Job Scout · Sub · WorkingStudentJobs Adapter** | `XEE6sf6XOVQOghtN` | Polls WorkingStudentJobs cursor-paginated API (`www.workingstudentjobs.de/api/v1/jobs?ref=jobscout-personal`), synthesizes structured Markdown from `details`/`skills`/`languages`, and runs L1 + blocklist dedup. |
 | **Job Scout · Sub · Score Job** | `SOr0qEUUm7yWmSNm` | Converts HTML to Markdown, strips PII & recruiter contact blocks, trims by section priority (~3,000 tokens), wraps postings in `<untrusted_job_posting>`, calls `KI:connect` (`qwen3.8-27b`, 120s timeout), strips `<think>` blocks, validates `schema_v1`, computes `fit_score` & `eligible` deterministically, and persists to Postgres or `ingestion_dlq`. |
 | **Job Scout · Nightly TTL Cleanup** | `Y4kEUIoFVDYyodJE` | Runs daily at `03:15` `Europe/Berlin` calling `SELECT jobscout_ttl_cleanup();` to null `sanitized_markdown` on non-matching jobs older than 30 days while preserving dedup hashes and `saved`/`applied`/`blacklisted` archives. |
 | **Job Scout · Error Handler** | `g6qa4e5XqLAKtO9R` | Global `errorWorkflow` attached to all pipeline workflows; logs unhandled errors to `ingestion_dlq` and sends a Telegram warning. |
+| **Job Scout · Tool · Get Job & Evaluation** | `qNI6JwlCQQ5JknDA` | Agent tool (`jobscout_hermes`): fetches job Markdown wrapped in `<untrusted_job_posting>` + latest evaluation by `job_id`. |
+| **Job Scout · Tool · Blacklist Company** | `CGMoQjQAoBsYLzax` | Agent tool (`jobscout_hermes`): upserts `company_blocklist` via `jobscout_norm_company()` and marks non-applied jobs `blacklisted`. |
+| **Job Scout · Tool · Update Job Status** | `yH6G3sfEyI3JDcYj` | Agent tool (`jobscout_hermes`): updates `jobs.status` to `saved`, `applied`, or `blacklisted`. |
+| **Job Scout · Tool · Get Candidate Profile** | `mzMUzMlKN8STJKRO` | Agent tool: read-only loader for `/data/config/candidate_profile.json` used by `/analyze` and `/coverletter`. |
 
 ## Prerequisites
 

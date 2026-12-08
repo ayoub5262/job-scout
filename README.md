@@ -20,15 +20,19 @@ Self-hosted, GDPR-compliant job discovery and rubric-calibrated LLM scoring pipe
 │   ├── 001_schema.sql              # jobs, job_evaluations, company_blocklist, ingestion_dlq, source_runs
 │   ├── 002_functions.sql           # Normalization, L1/L2 dedup, upsert, TTL cleanup
 │   └── 003_roles.sh                # Least-privilege jobscout_ingest & jobscout_hermes roles
-├── n8n/workflows/                  # Exported n8n workflows (pinData stripped)
-│   ├── C7KlkGM5tHa0EpX2.json       # Job Scout · Main Ingestion
-│   ├── SOr0qEUUm7yWmSNm.json       # Job Scout · Sub · Score Job
-│   ├── sEsWVdx369L8MzMn.json       # Job Scout · Sub · BA Adapter
-│   ├── YRUhQwcK7TG3fONa.json       # Job Scout · Sub · Greenhouse Adapter
-│   ├── 5RMlauBuQbwymmky.json       # Job Scout · Sub · Lever Adapter
-│   ├── gJOntywavwKM1PuN.json       # Job Scout · Sub · Personio Adapter
-│   ├── Y4kEUIoFVDYyodJE.json       # Job Scout · Nightly TTL Cleanup
-│   └── g6qa4e5XqLAKtO9R.json       # Job Scout · Error Handler
+├── n8n/workflows/                  # Exported n8n workflows (<slug>__<id>.json, pinData stripped)
+│   ├── main-ingestion__C7KlkGM5tHa0EpX2.json
+│   ├── sub-score-job__SOr0qEUUm7yWmSNm.json
+│   ├── sub-ba-adapter__sEsWVdx369L8MzMn.json
+│   ├── sub-greenhouse-adapter__YRUhQwcK7TG3fONa.json
+│   ├── sub-lever-adapter__5RMlauBuQbwymmky.json
+│   ├── sub-personio-adapter__gJOntywavwKM1PuN.json
+│   ├── nightly-ttl-cleanup__Y4kEUIoFVDYyodJE.json
+│   ├── error-handler__g6qa4e5XqLAKtO9R.json
+│   ├── tool-get-job-and-evaluation__qNI6JwlCQQ5JknDA.json
+│   ├── tool-blacklist-company__CGMoQjQAoBsYLzax.json
+│   ├── tool-update-job-status__yH6G3sfEyI3JDcYj.json
+│   └── tool-get-candidate-profile__mzMUzMlKN8STJKRO.json
 └── scripts/
     ├── db-smoke-test.sh            # Schema, dedup & least-privilege role verification
     └── export-workflows.sh         # Export all n8n workflows without pinData

@@ -24,7 +24,23 @@
       { "was": "Werkstudent Cloud", "wo": "Düsseldorf", "umkreis": 50 },
       { "was": "Werkstudent Cloud", "wo": "Köln", "umkreis": 50 },
       { "was": "Werkstudent Cloud", "wo": "Dortmund", "umkreis": 50 },
-      { "was": "Werkstudent Cloud", "wo": "Essen", "umkreis": 50 }
+      { "was": "Werkstudent Cloud", "wo": "Essen", "umkreis": 50 },
+      { "was": "Trainee IT", "wo": "Düsseldorf", "umkreis": 50 },
+      { "was": "Trainee IT", "wo": "Köln", "umkreis": 50 },
+      { "was": "Trainee IT", "wo": "Dortmund", "umkreis": 50 },
+      { "was": "Trainee IT", "wo": "Essen", "umkreis": 50 },
+      { "was": "Trainee Softwareentwicklung", "wo": "Düsseldorf", "umkreis": 50 },
+      { "was": "Trainee Softwareentwicklung", "wo": "Köln", "umkreis": 50 },
+      { "was": "Trainee Softwareentwicklung", "wo": "Dortmund", "umkreis": 50 },
+      { "was": "Trainee Softwareentwicklung", "wo": "Essen", "umkreis": 50 },
+      { "was": "Absolvent Informatik", "wo": "Düsseldorf", "umkreis": 50 },
+      { "was": "Absolvent Informatik", "wo": "Köln", "umkreis": 50 },
+      { "was": "Absolvent Informatik", "wo": "Dortmund", "umkreis": 50 },
+      { "was": "Absolvent Informatik", "wo": "Essen", "umkreis": 50 },
+      { "was": "Informatiker", "wo": "Düsseldorf", "umkreis": 50 },
+      { "was": "Informatiker", "wo": "Köln", "umkreis": 50 },
+      { "was": "Informatiker", "wo": "Dortmund", "umkreis": 50 },
+      { "was": "Informatiker", "wo": "Essen", "umkreis": 50 }
     ]
   },
   "greenhouse": [

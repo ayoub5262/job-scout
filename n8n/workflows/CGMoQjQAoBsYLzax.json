@@ -1,0 +1,375 @@
+{
+  "updatedAt": "2026-12-08T15:59:37.781Z",
+  "createdAt": "2026-12-08T15:59:22.303Z",
+  "id": "CGMoQjQAoBsYLzax",
+  "name": "Job Scout · Tool · Blacklist Company",
+  "description": "Scoped write tool for Job Scout Assistant (jobscout_hermes): normalizes company_name via jobscout_norm_company(), upserts company_blocklist, and marks matching non-applied jobs as blacklisted.",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "b89dfab0-8019-4beb-b599-12533d64767d",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "company_name",
+              "type": "string"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4babcdb8-86d3-4c56-8229-b68026583353",
+      "name": "Has Company Name?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-company-name",
+              "leftValue": "={{ String($(\"When Executed by Another Workflow\").item.json.company_name ?? \"\").trim() }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "395f4748-3f3f-45d8-9b2a-c046070788c4",
+      "name": "Upsert Company Blocklist",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH norm AS (\n  SELECT jobscout_norm_company($1) AS company_norm\n),\nupserted AS (\n  INSERT INTO company_blocklist (company_norm, raw_name, reason, created_via)\n  SELECT n.company_norm, trim($1), NULLIF(trim($2), ''), 'telegram_hermes'\n  FROM norm n\n  WHERE n.company_norm <> ''\n  ON CONFLICT (company_norm) DO UPDATE\n    SET raw_name = EXCLUDED.raw_name,\n        reason = COALESCE(EXCLUDED.reason, company_blocklist.reason),\n        created_via = 'telegram_hermes'\n  RETURNING company_norm, raw_name, reason, created_via, created_at\n),\nmarked_jobs AS (\n  UPDATE jobs j\n  SET status = 'blacklisted'\n  FROM upserted u\n  WHERE j.company_norm = u.company_norm\n    AND j.status NOT IN ('applied', 'blacklisted')\n  RETURNING j.id\n)\nSELECT\n  u.company_norm,\n  u.raw_name,\n  u.reason,\n  u.created_via,\n  u.created_at,\n  (SELECT count(*)::int FROM marked_jobs) AS jobs_marked_blacklisted\nFROM upserted u;",
+        "options": {
+          "queryReplacement": "={{ [String($(\"When Executed by Another Workflow\").item.json.company_name ?? \"\").trim(), String($(\"When Executed by Another Workflow\").item.json.reason ?? \"\").trim()] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "zSGpcTRWcWymPmO6",
+          "name": "Postgres account 2"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d4b5ec4f-d19f-4322-957e-207a9075770f",
+      "name": "Normalized Name Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "norm-valid",
+              "leftValue": "={{ String($(\"Upsert Company Blocklist\").item.json.company_norm ?? \"\") }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "dc439ec7-a573-412e-a31e-d92e19848a21",
+      "name": "Return Blacklisted",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ok",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "company_norm",
+              "name": "company_norm",
+              "value": "={{ $(\"Upsert Company Blocklist\").item.json.company_norm }}",
+              "type": "string"
+            },
+            {
+              "id": "raw_name",
+              "name": "raw_name",
+              "value": "={{ $(\"Upsert Company Blocklist\").item.json.raw_name }}",
+              "type": "string"
+            },
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "={{ $(\"Upsert Company Blocklist\").item.json.reason ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "created_via",
+              "name": "created_via",
+              "value": "={{ $(\"Upsert Company Blocklist\").item.json.created_via }}",
+              "type": "string"
+            },
+            {
+              "id": "jobs_marked_blacklisted",
+              "name": "jobs_marked_blacklisted",
+              "value": "={{ Number($(\"Upsert Company Blocklist\").item.json.jobs_marked_blacklisted ?? 0) }}",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "45b8e922-445b-4531-80d4-f3821f90e113",
+      "name": "Return Empty Normalized Name",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ok",
+              "name": "ok",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "error",
+              "name": "error",
+              "value": "empty_normalized_name",
+              "type": "string"
+            },
+            {
+              "id": "message",
+              "name": "message",
+              "value": "Company name normalized to empty string; provide a more specific company name.",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c10c791a-f6d2-4649-adc3-d3ff0b87d7c6",
+      "name": "Return Validation Error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        448,
+        288
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ok",
+              "name": "ok",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "error",
+              "name": "error",
+              "value": "invalid_input",
+              "type": "string"
+            },
+            {
+              "id": "message",
+              "name": "message",
+              "value": "company_name must be a non-empty string",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Has Company Name?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Company Name?": {
+      "main": [
+        [
+          {
+            "node": "Upsert Company Blocklist",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Validation Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Company Blocklist": {
+      "main": [
+        [
+          {
+            "node": "Normalized Name Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalized Name Valid?": {
+      "main": [
+        [
+          {
+            "node": "Return Blacklisted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Empty Normalized Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "g6qa4e5XqLAKtO9R",
+    "timezone": "Europe/Berlin"
+  },
+  "staticData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "versionId": "e27b0105-ec38-432b-a3ae-73a9f8392674",
+  "activeVersionId": "e27b0105-ec38-432b-a3ae-73a9f8392674",
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [
+    {
+      "updatedAt": "2026-12-07T21:34:48.352Z",
+      "createdAt": "2026-12-07T21:34:48.352Z",
+      "id": "WaTKbRzSAnNnqQSR",
+      "name": "jobscout"
+    },
+    {
+      "updatedAt": "2026-12-07T21:35:40.606Z",
+      "createdAt": "2026-12-07T21:35:40.606Z",
+      "id": "wAYPxDqSIVKcz2NC",
+      "name": "subworkflow"
+    },
+    {
+      "updatedAt": "2026-12-08T15:59:37.656Z",
+      "createdAt": "2026-12-08T15:59:37.656Z",
+      "id": "kI62gsBGmulpv9uI",
+      "name": "tool"
+    }
+  ],
+  "shared": [
+    {
+      "updatedAt": "2026-12-08T15:59:22.305Z",
+      "createdAt": "2026-12-08T15:59:22.305Z",
+      "role": "workflow:owner",
+      "workflowId": "CGMoQjQAoBsYLzax",
+      "projectId": "8Xb34z0HHuIhvCV3",
+      "project": {
+        "updatedAt": "2026-12-07T21:08:49.638Z",
+        "createdAt": "2026-12-07T20:52:01.679Z",
+        "id": "8Xb34z0HHuIhvCV3",
+        "name": "Ayoub Jebali <ayoub.jebali.2@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "5d5b1e75-09cf-448c-b3e8-d9c028e067ed"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "v1.0 Initial",
+    "description": "Initial build of Blacklist Company sub-workflow tool using least-privilege jobscout_hermes Postgres credential."
+  }
+}

@@ -22,6 +22,10 @@ out_dir = sys.argv[1]
 for path in sorted(glob.glob(os.path.join(out_dir, "*.json"))):
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
+    if data.get("isArchived"):
+        os.remove(path)
+        print(f"Skipped archived: {path}")
+        continue
     if "pinData" in data:
         del data["pinData"]
     with open(path, "w", encoding="utf-8") as f:

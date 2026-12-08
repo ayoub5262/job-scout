@@ -1,0 +1,279 @@
+{
+  "updatedAt": "2026-12-08T15:59:37.672Z",
+  "createdAt": "2026-12-08T15:59:22.126Z",
+  "id": "qNI6JwlCQQ5JknDA",
+  "name": "Job Scout · Tool · Get Job & Evaluation",
+  "description": "Scoped read-only tool for Job Scout Assistant (jobscout_hermes): fetches job metadata, sanitized Markdown wrapped in <untrusted_job_posting> tags, and latest evaluation by job_id.",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "cd733d78-cd5b-43bf-a72b-fd3c0c1e920d",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "job_id",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a39e9aa0-4f35-41e4-b167-af83600284e8",
+      "name": "Query Job & Evaluation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT\n  j.id AS job_id,\n  j.source,\n  j.external_id,\n  j.canonical_url,\n  j.alternate_urls,\n  j.company_name,\n  j.company_norm,\n  j.title,\n  j.city,\n  j.work_mode,\n  j.status,\n  j.filter_reason,\n  j.first_seen_at,\n  j.sanitized_markdown,\n  e.model_id,\n  e.prompt_version,\n  e.eligible,\n  e.hard_gates,\n  e.subscores,\n  e.fit_score,\n  e.recommendation,\n  e.matched_skills,\n  e.missing_skills,\n  e.evidence_quotes,\n  e.one_sentence_summary,\n  e.red_flags,\n  e.evaluated_at\nFROM jobs j\nLEFT JOIN LATERAL (\n  SELECT *\n  FROM job_evaluations\n  WHERE job_id = j.id\n  ORDER BY evaluated_at DESC\n  LIMIT 1\n) e ON true\nWHERE j.id = $1::bigint\nLIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ Number($(\"When Executed by Another Workflow\").item.json.job_id) }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "zSGpcTRWcWymPmO6",
+          "name": "Postgres account 2"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "bfc37eb3-a315-4368-94e2-d5a80afc4721",
+      "name": "Job Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "job-found-check",
+              "leftValue": "={{ String($(\"Query Job & Evaluation\").item.json.job_id ?? \"\") }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "81e2cdbc-2b98-456e-9c95-ceb0661b010c",
+      "name": "Return Job & Evaluation",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ok",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "found",
+              "name": "found",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "job",
+              "name": "job",
+              "value": "={{ (() => {\n  const r = $(\"Query Job & Evaluation\").item.json;\n  const md = r.sanitized_markdown\n    ? \"<untrusted_job_posting>\\n\" + r.sanitized_markdown + \"\\n</untrusted_job_posting>\"\n    : \"<untrusted_job_posting>\\n[Job description purged or unavailable]\\n</untrusted_job_posting>\";\n  return {\n    job_id: Number(r.job_id),\n    source: r.source,\n    company_name: r.company_name,\n    company_norm: r.company_norm,\n    title: r.title,\n    city: r.city,\n    work_mode: r.work_mode,\n    status: r.status,\n    filter_reason: r.filter_reason,\n    canonical_url: r.canonical_url,\n    alternate_urls: r.alternate_urls || [],\n    first_seen_at: r.first_seen_at,\n    sanitized_markdown: md\n  };\n})() }}",
+              "type": "object"
+            },
+            {
+              "id": "evaluation",
+              "name": "evaluation",
+              "value": "={{ (() => {\n  const r = $(\"Query Job & Evaluation\").item.json;\n  if (r.fit_score === null || r.fit_score === undefined) return { evaluated: false };\n  return {\n    evaluated: true,\n    model_id: r.model_id,\n    prompt_version: r.prompt_version,\n    eligible: r.eligible,\n    fit_score: Number(r.fit_score),\n    recommendation: r.recommendation,\n    hard_gates: r.hard_gates,\n    subscores: r.subscores,\n    matched_skills: r.matched_skills || [],\n    missing_skills: r.missing_skills || [],\n    evidence_quotes: r.evidence_quotes || {},\n    one_sentence_summary: r.one_sentence_summary,\n    red_flags: r.red_flags || [],\n    evaluated_at: r.evaluated_at\n  };\n})() }}",
+              "type": "object"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e4bcc82b-7fa6-4e1c-8021-08e2a2d0a7f8",
+      "name": "Return Not Found",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ok",
+              "name": "ok",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "found",
+              "name": "found",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "error",
+              "name": "error",
+              "value": "not_found",
+              "type": "string"
+            },
+            {
+              "id": "message",
+              "name": "message",
+              "value": "={{ \"No job found with id \" + $(\"When Executed by Another Workflow\").item.json.job_id }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Query Job & Evaluation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Job & Evaluation": {
+      "main": [
+        [
+          {
+            "node": "Job Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Found?": {
+      "main": [
+        [
+          {
+            "node": "Return Job & Evaluation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "g6qa4e5XqLAKtO9R",
+    "timezone": "Europe/Berlin"
+  },
+  "staticData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "versionId": "e47b0551-d2e3-4f23-8b4a-820a35d8462e",
+  "activeVersionId": "e47b0551-d2e3-4f23-8b4a-820a35d8462e",
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [
+    {
+      "updatedAt": "2026-12-07T21:34:48.352Z",
+      "createdAt": "2026-12-07T21:34:48.352Z",
+      "id": "WaTKbRzSAnNnqQSR",
+      "name": "jobscout"
+    },
+    {
+      "updatedAt": "2026-12-07T21:35:40.606Z",
+      "createdAt": "2026-12-07T21:35:40.606Z",
+      "id": "wAYPxDqSIVKcz2NC",
+      "name": "subworkflow"
+    },
+    {
+      "updatedAt": "2026-12-08T15:59:37.656Z",
+      "createdAt": "2026-12-08T15:59:37.656Z",
+      "id": "kI62gsBGmulpv9uI",
+      "name": "tool"
+    }
+  ],
+  "shared": [
+    {
+      "updatedAt": "2026-12-08T15:59:22.130Z",
+      "createdAt": "2026-12-08T15:59:22.130Z",
+      "role": "workflow:owner",
+      "workflowId": "qNI6JwlCQQ5JknDA",
+      "projectId": "8Xb34z0HHuIhvCV3",
+      "project": {
+        "updatedAt": "2026-12-07T21:08:49.638Z",
+        "createdAt": "2026-12-07T20:52:01.679Z",
+        "id": "8Xb34z0HHuIhvCV3",
+        "name": "Ayoub Jebali <ayoub.jebali.2@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "5d5b1e75-09cf-448c-b3e8-d9c028e067ed"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "v1.0 Initial",
+    "description": "Initial build of Get Job & Evaluation sub-workflow tool using least-privilege jobscout_hermes Postgres credential."
+  }
+}

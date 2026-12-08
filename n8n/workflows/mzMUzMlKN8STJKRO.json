@@ -1,0 +1,195 @@
+{
+  "updatedAt": "2026-12-08T15:59:37.998Z",
+  "createdAt": "2026-12-08T15:59:22.685Z",
+  "id": "mzMUzMlKN8STJKRO",
+  "name": "Job Scout · Tool · Get Candidate Profile",
+  "description": "Read-only tool for Job Scout Assistant: loads live PII-free /data/config/candidate_profile.json for /analyze and /coverletter grounding.",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "90a91d4f-3ec6-43fe-bfce-7121a388a36f",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "section",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8f338d57-a92b-448a-bc3c-9802a824736d",
+      "name": "Read candidate_profile.json",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/data/config/candidate_profile.json",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      }
+    },
+    {
+      "id": "677f8453-f69a-43a2-adc7-e26547d301a1",
+      "name": "Parse Profile JSON",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "operation": "fromJson",
+        "destinationKey": "profile"
+      }
+    },
+    {
+      "id": "b3d1bc82-9212-46c5-b0fa-29cc84005e27",
+      "name": "Return Candidate Profile",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ok",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "profile",
+              "name": "profile",
+              "value": "={{ $(\"Parse Profile JSON\").item.json.profile }}",
+              "type": "object"
+            },
+            {
+              "id": "pii_notice",
+              "name": "pii_notice",
+              "value": "PII-free technical profile only. Always use placeholders ([VORNAME NACHNAME], [ADRESSE], [E-MAIL], [TELEFON], [DATUM]) in cover letters.",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Read candidate_profile.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read candidate_profile.json": {
+      "main": [
+        [
+          {
+            "node": "Parse Profile JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Profile JSON": {
+      "main": [
+        [
+          {
+            "node": "Return Candidate Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "g6qa4e5XqLAKtO9R",
+    "timezone": "Europe/Berlin"
+  },
+  "staticData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "versionId": "897fc4a8-0735-4c92-bc77-5d740afed74a",
+  "activeVersionId": "897fc4a8-0735-4c92-bc77-5d740afed74a",
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [
+    {
+      "updatedAt": "2026-12-07T21:34:48.352Z",
+      "createdAt": "2026-12-07T21:34:48.352Z",
+      "id": "WaTKbRzSAnNnqQSR",
+      "name": "jobscout"
+    },
+    {
+      "updatedAt": "2026-12-07T21:35:40.606Z",
+      "createdAt": "2026-12-07T21:35:40.606Z",
+      "id": "wAYPxDqSIVKcz2NC",
+      "name": "subworkflow"
+    },
+    {
+      "updatedAt": "2026-12-08T15:59:37.656Z",
+      "createdAt": "2026-12-08T15:59:37.656Z",
+      "id": "kI62gsBGmulpv9uI",
+      "name": "tool"
+    }
+  ],
+  "shared": [
+    {
+      "updatedAt": "2026-12-08T15:59:22.691Z",
+      "createdAt": "2026-12-08T15:59:22.691Z",
+      "role": "workflow:owner",
+      "workflowId": "mzMUzMlKN8STJKRO",
+      "projectId": "8Xb34z0HHuIhvCV3",
+      "project": {
+        "updatedAt": "2026-12-07T21:08:49.638Z",
+        "createdAt": "2026-12-07T20:52:01.679Z",
+        "id": "8Xb34z0HHuIhvCV3",
+        "name": "Ayoub Jebali <ayoub.jebali.2@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "5d5b1e75-09cf-448c-b3e8-d9c028e067ed"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "v1.0 Initial",
+    "description": "Initial build of Get Candidate Profile read-only sub-workflow tool."
+  }
+}

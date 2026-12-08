@@ -68,7 +68,7 @@ Automate the discovery, normalization, cross-source deduplication, and contextua
 |                  TELEGRAM UX & N8N AGENT (Conversational Layer)                     |
 |                                                                                     |
 |  - Outbound (Main Ingestion): Stateless POST /sendMessage (burst-batched > 5)       |
-|  - Inbound (Telegram Shell -> n8n Agent): Single listener locked to ALLOWED_USER_ID |
+|  - Inbound (Native n8n Agent Telegram Channel): Long-polling locked to ALLOWED_USER_ID |
 |  - Persistent Memory + Scoped DB Tools: /analyze <id>, /coverletter <id>, /blacklist|
 +-------------------------------------------------------------------------------------+
 ```
@@ -98,7 +98,7 @@ To avoid redundant detail requests and duplicate alerts when employers syndicate
 Telegram enforces a strict **single active consumer** per bot token for `getUpdates` polling or webhooks (`HTTP 409 Conflict` if two listeners attach simultaneously):
 
 - **Outbound Push (`Main Ingestion` workflow):** Uses stateless `POST https://api.telegram.org/bot<TOKEN>/sendMessage` calls (which never conflict with `getUpdates` or webhooks). Every alert embeds the PostgreSQL `job_id` (e.g., `[#412]`) and copy-ready commands (`/analyze 412`).
-- **Inbound Dialogue (Telegram Shell → First-Class `n8n Agent`):** A single inbound Telegram Trigger workflow gates every message on `from.id == TELEGRAM_ALLOWED_USER_ID` and forwards authorized turns to the **n8n Agent** via `Message an Agent` (with persistent n8n session memory). The Agent invokes scoped, published sub-workflow tools backed by the least-privilege `jobscout_hermes` Postgres role—so `/analyze <id>`, `/coverletter <id>`, and `/blacklist <company>` read/write PostgreSQL directly and are immediately enforced on the next ingestion cron cycle.
+- **Inbound Dialogue (Native `n8n Agent` Telegram Channel):** The first-class `n8n Agent` connects directly to Telegram via n8n's native Telegram integration (`accessMode: "private"`, `allowedUsers: [TELEGRAM_ALLOWED_USER_ID]`), using automatic `getUpdates` long-polling on localhost (no public HTTPS webhook/tunnel required). The Agent invokes scoped, published sub-workflow tools backed by the least-privilege `jobscout_hermes` Postgres role—so `/analyze <id>`, `/coverletter <id>`, and `/blacklist <company>` read/write PostgreSQL directly and are immediately enforced on the next ingestion cron cycle.
 
 ---
 
@@ -108,7 +108,7 @@ Telegram enforces a strict **single active consumer** per bot token for `getUpda
 | :--- | :--- | :--- |
 | **Workflow Engine** | `n8n` (Self-hosted via Docker) | Cron scheduling, source adapters, rate limiting, HTML-to-Markdown sanitization, zero-tool batch LLM calls, JSON Schema validation, outbound Telegram push. |
 | **Database** | **PostgreSQL 16** (Docker) | Single source of truth for jobs, evaluations, blocklists, and dead-letter logs. *(SQLite is omitted to avoid `SQLITE_BUSY` file-lock contention across concurrent ingestion and interactive agent sessions.)* |
-| **Agent / Dialogue** | **n8n Agent** (First-Class Agent in `n8n 3.4+`, Phase 2) | Handles inbound Telegram dialogue via a user-ID-gated shell workflow, persistent conversation/observational memory, spend caps, and on-demand `/analyze`, `/coverletter`, and `/blacklist` via scoped Postgres sub-workflow tools. |
+| **Agent / Dialogue** | **n8n Agent** (First-Class Agent in `n8n 3.4+`, Phase 2) | Handles inbound Telegram dialogue via native private long-polling (`allowedUsers`), persistent conversation/observational memory, spend caps, and on-demand `/analyze`, `/coverletter`, and `/blacklist` via scoped Postgres sub-workflow tools. |
 | **LLM Providers** | Tier-1 Mini/Haiku API or Local Ollama (`Qwen 2.5` / `Llama 3.3`) | **Batch tier:** Fast structured JSON extraction with zero data retention.<br>**Interactive tier:** High-reasoning model for tailored German/English cover letters and gap drill-downs. |
 | **Interface** | Telegram Bot API | Mobile push alerts, burst digests, feed-health warnings, and two-way slash commands. |
 
@@ -223,7 +223,7 @@ Unanchored `0–100` LLM scores cluster heavily around `70–85` and drift acros
 
 - **Indirect Prompt Injection Isolation:** Job descriptions are untrusted external inputs. Batch scoring runs with **zero tool access**, wraps job text inside `<untrusted_job_posting>...</untrusted_job_posting>` tags, and instructs the model to treat all enclosed directives as inert data.
 - **Least-Privilege Database Roles:** Ingestion workflows connect as `jobscout_ingest`, while the Phase 2 n8n Agent's sub-workflow tools connect as `jobscout_hermes` with `SELECT` on `jobs`/`job_evaluations`, `UPDATE (status)` on `jobs`, and `INSERT/UPDATE` restricted strictly to `company_blocklist`—preventing an injected job ad read during `/analyze` from dropping tables or modifying evaluations.
-- **Network & Access Hardening:** `n8n` (`127.0.0.1:5678`) and `PostgreSQL` (`127.0.0.1:5432`) bind exclusively to localhost / internal Docker bridge networks, secrets live only in n8n's encrypted credential store, and the inbound Telegram shell workflow drops any message where `from.id != TELEGRAM_ALLOWED_USER_ID` before invoking the Agent.
+- **Network & Access Hardening:** `n8n` (`127.0.0.1:5678`) and `PostgreSQL` (`127.0.0.1:5432`) bind exclusively to localhost / internal Docker bridge networks, secrets live only in n8n's encrypted credential store, and the native Telegram Agent integration restricts inbound dialogue to `TELEGRAM_ALLOWED_USER_ID` (`accessMode: "private"`).
 
 ---
 
@@ -241,7 +241,7 @@ Unanchored `0–100` LLM scores cluster heavily around `70–85` and drift acros
 
 1. Create a least-privilege Postgres credential in `n8n` using `jobscout_hermes` and publish 3 scoped sub-workflow tools (`Get Job & Evaluation`, `Blacklist Company`, `Update Job Status`).
 2. Create a first-class **n8n Agent** (`Job Scout Assistant`) with persistent memory (`memory: { enabled: true, storage: "n8n" }`), KI:connect NRW (or local Ollama) model routing, spend caps, and the 3 published workflow tools.
-3. Wire a thin **Telegram Inbound Shell** workflow (`Telegram Trigger` → `IF from.id == TELEGRAM_ALLOWED_USER_ID` → `Message an Agent` → `Telegram Reply`) as the sole inbound Telegram consumer (avoiding `HTTP 409 Conflict` with `Main Ingestion`'s stateless outbound alerts).
+3. Connect the native **n8n Agent Telegram channel** (`accessMode: "private"`, `allowedUsers: [TELEGRAM_ALLOWED_USER_ID]`, automatic long-polling on localhost; avoiding `HTTP 409 Conflict` with `Main Ingestion`'s stateless outbound alerts).
 4. Configure interactive Agent skills:
    - `/analyze <job_id>` – Retrieve stored job Markdown + evaluation evidence from PostgreSQL and explain missing skills or interview prep topics.
    - `/coverletter <job_id>` – Combine stored job requirements with local CV template using a high-reasoning EU/local model to draft a tailored German or English cover letter.

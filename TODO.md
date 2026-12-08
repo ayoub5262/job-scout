@@ -16,9 +16,17 @@ Tracks implementation of [architecture.md](architecture.md) across Phase 1 (Mile
   - `Job Scout · Sub · Personio Adapter`: `gJOntywavwKM1PuN` *(published, tags: `jobscout`, `subworkflow`)*
   - `Job Scout · Nightly TTL Cleanup`: `Y4kEUIoFVDYyodJE` *(published, tag: `jobscout`, daily `03:15` Europe/Berlin)*
   - `Job Scout · Main Ingestion`: `C7KlkGM5tHa0EpX2` *(published, tag: `jobscout`)*
+  - `Job Scout · Tool · Get Job & Evaluation`: `qNI6JwlCQQ5JknDA` *(published, tags: `jobscout`, `subworkflow`, `tool`)*
+  - `Job Scout · Tool · Blacklist Company`: `CGMoQjQAoBsYLzax` *(published, tags: `jobscout`, `subworkflow`, `tool`)*
+  - `Job Scout · Tool · Update Job Status`: `yH6G3sfEyI3JDcYj` *(published, tags: `jobscout`, `subworkflow`, `tool`)*
+  - `Job Scout · Tool · Get Candidate Profile`: `mzMUzMlKN8STJKRO` *(published, tags: `jobscout`, `subworkflow`, `tool`)*
+- **Agent:**
+  - `Job Scout Assistant`: `ye4RkPhx8JEkLfKm` *(published, `openai/qwen3.8-27b`, native Telegram long-polling on `@job_hunter_ayoub_bot`, URL `http://127.0.0.1:5678/projects/8Xb34z0HHuIhvCV3/agents/ye4RkPhx8JEkLfKm`)*
 - **Credentials:**
-  - `Postgres account` (`postgres`): `axLgoDv3pGJYAelk`
+  - `Postgres account` (`postgres`, `jobscout_ingest`): `axLgoDv3pGJYAelk`
+  - `Postgres account 2` (`postgres`, `jobscout_hermes`): `zSGpcTRWcWymPmO6`
   - `KI:connect` (`httpHeaderAuth`): `zMjQ4bEA9WOoN8Yt`
+  - `KI:connect_agent` (`openAiApi`, `https://chat.kiconnect.nrw/api/v1`): `sl1oePikfcBAs1Hr`
   - `Telegram account` (`telegramApi`): `oYK7lqpszFexIwz1`
 
 ---
@@ -72,12 +80,13 @@ Tracks implementation of [architecture.md](architecture.md) across Phase 1 (Mile
 
 ## Phase 2 — Conversational Agent Layer (First-Class n8n Agent)
 
-- [ ] Create a second Postgres credential in n8n using the least-privilege `jobscout_hermes` role (`SELECT` on `jobs`/`job_evaluations`, `INSERT/UPDATE` on `company_blocklist`, `UPDATE(status)` on `jobs`)
-- [ ] Build & publish 3 scoped sub-workflow tools (using `jobscout_hermes` credential):
-  - `Get Job & Evaluation` (`SELECT` job Markdown + evaluation by `job_id`)
-  - `Blacklist Company` (`INSERT/UPDATE company_blocklist` via `jobscout_norm_company()`)
-  - `Update Job Status` (`UPDATE jobs SET status = ...` for `saved` / `applied` / `blacklisted`)
-- [ ] Create first-class **n8n Agent** (`Job Scout Assistant`) via `create_agent` with `"memory": { "enabled": true, "storage": "n8n" }`, KI:connect NRW (or local Ollama) model, spend/iteration caps, and the 3 published workflow tools
-- [ ] Add Agent skills for `/analyze <job_id>`, `/coverletter <job_id>` (using local CV template), and `/blacklist <company>`
-- [ ] Build a thin **Telegram Inbound Shell** workflow (`Telegram Trigger` → `IF from.id == TELEGRAM_ALLOWED_USER_ID` → `Message an Agent` with `jobscout-<telegramId>` session key → `Telegram Reply`) as the sole inbound Telegram consumer (no conflict with `Main Ingestion`'s stateless `sendMessage`)
-- [ ] Test interactive `/analyze`, `/coverletter`, and `/blacklist` end-to-end, publish the Agent, and export workflows
+- [x] Create a second Postgres credential (`Postgres account 2`: `zSGpcTRWcWymPmO6`) using the least-privilege `jobscout_hermes` role (`SELECT` on `jobs`/`job_evaluations`, `INSERT/UPDATE` on `company_blocklist`, `UPDATE(status)` on `jobs`) and an `openAiApi` credential (`KI:connect_agent`: `sl1oePikfcBAs1Hr`) for KI:connect NRW
+- [x] Build & publish 4 scoped sub-workflow tools (Postgres tools bound to `zSGpcTRWcWymPmO6`, `errorWorkflow: g6qa4e5XqLAKtO9R`):
+  - `Job Scout · Tool · Get Job & Evaluation` (`qNI6JwlCQQ5JknDA` — `SELECT` job Markdown wrapped in `<untrusted_job_posting>` + latest evaluation by `job_id`)
+  - `Job Scout · Tool · Blacklist Company` (`CGMoQjQAoBsYLzax` — `INSERT/UPDATE company_blocklist` via `jobscout_norm_company()`, marks matching non-applied jobs `blacklisted`)
+  - `Job Scout · Tool · Update Job Status` (`yH6G3sfEyI3JDcYj` — `UPDATE jobs SET status = ...` for `saved` / `applied` / `blacklisted`)
+  - `Job Scout · Tool · Get Candidate Profile` (`mzMUzMlKN8STJKRO` — read-only live `/data/config/candidate_profile.json` loader for `/analyze` and `/coverletter`)
+- [x] Create first-class **n8n Agent** (`Job Scout Assistant`: `ye4RkPhx8JEkLfKm`) with `"memory": { "enabled": true, "storage": "n8n" }`, `openai/qwen3.8-27b` (`KI:connect_agent`), `maxIterations: 15` + budget guardrail, and the 4 published workflow tools
+- [x] Add 3 Agent skills: `analyze-job` (`/analyze <job_id>`), `draft-cover-letter` (`/coverletter <job_id>` with `references/cover_letter_style.md` & PII placeholders), and `blacklist-company` (`/blacklist <company>`)
+- [x] Connect native **n8n Agent Telegram channel** (`oYK7lqpszFexIwz1`, `accessMode: "private"`, `allowedUsers: ["5425985579"]`) — uses automatic `getUpdates` long-polling on localhost (no public webhook/tunnel required, no conflict with `Main Ingestion`'s stateless `sendMessage`)
+- [x] Verify `/analyze 105`, `/coverletter 105`, `/blacklist Test Probe Agency GmbH`, `"Mark job 104 as saved"` via `call_agent`, confirm `jobscout_hermes` RBAC denies `DELETE`/`DROP`, publish Agent (`bbbc884c-9c86-4f1d-90fe-b57fa3d540d0`), verify `@job_hunter_ayoub_bot` polling in n8n logs, and export all 12 active workflows (0 `pinData`)

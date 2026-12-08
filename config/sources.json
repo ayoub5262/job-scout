@@ -27,7 +27,23 @@
       { "was": "Werkstudent Cloud", "wo": "Essen", "umkreis": 50 }
     ]
   },
-  "greenhouse": [],
-  "lever": [],
-  "personio": []
+  "greenhouse": [
+    { "token": "trivago", "name": "trivago" },
+    { "token": "stepstone", "name": "The Stepstone Group" },
+    { "token": "autoscout24", "name": "AutoScout24" },
+    { "token": "n26", "name": "N26" },
+    { "token": "staffbase", "name": "Staffbase" },
+    { "token": "freenow", "name": "FREENOW" }
+  ],
+  "lever": [
+    { "slug": "finn", "name": "FINN", "cluster": "global" },
+    { "slug": "kpler", "name": "Kpler", "cluster": "global" },
+    { "slug": "palantir", "name": "Palantir", "cluster": "global" }
+  ],
+  "personio": [
+    { "slug": "codecentric", "name": "codecentric AG" },
+    { "slug": "sipgate", "name": "sipgate GmbH" },
+    { "slug": "clark", "name": "CLARK" },
+    { "slug": "personio", "name": "Personio" }
+  ]
 }

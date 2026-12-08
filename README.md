@@ -2,7 +2,7 @@
 
 Self-hosted, GDPR-compliant job discovery and rubric-calibrated LLM scoring pipeline built on **PostgreSQL 16** and **n8n (`3.4.5`)**, with Telegram alerts. See [architecture.md](architecture.md) for full design details and [TODO.md](TODO.md) for implementation progress.
 
-> **Status:** **Phase 1 · Milestone 1** (core stack, Bundesagentur für Arbeit adapter, `KI:connect` `qwen3.8-27b` scoring, and Telegram alerts) is live and published. **Milestone 2** (Greenhouse/Lever/Personio adapters, GDPR 30-day TTL cleanup, zero-yield alerting) and **Phase 2** (first-class n8n Conversational Agent) are tracked in [TODO.md](TODO.md).
+> **Status:** **Phase 1 (Milestones 1 & 2)** is live and published — covering PostgreSQL 16 + n8n `3.4.5`, all 4 ATS adapters (Bundesagentur für Arbeit, Greenhouse, Lever EU/Global, Personio XML), L1/L2 deduplication, `KI:connect` `qwen3.8-27b` rubric scoring, Telegram alerts, nightly GDPR 30-day TTL cleanup, and zero-yield/error-rate health alerts. **Phase 2** (first-class n8n Conversational Agent) is tracked in [TODO.md](TODO.md).
 
 ## Project Structure
 
@@ -24,6 +24,10 @@ Self-hosted, GDPR-compliant job discovery and rubric-calibrated LLM scoring pipe
 │   ├── C7KlkGM5tHa0EpX2.json       # Job Scout · Main Ingestion
 │   ├── SOr0qEUUm7yWmSNm.json       # Job Scout · Sub · Score Job
 │   ├── sEsWVdx369L8MzMn.json       # Job Scout · Sub · BA Adapter
+│   ├── YRUhQwcK7TG3fONa.json       # Job Scout · Sub · Greenhouse Adapter
+│   ├── 5RMlauBuQbwymmky.json       # Job Scout · Sub · Lever Adapter
+│   ├── gJOntywavwKM1PuN.json       # Job Scout · Sub · Personio Adapter
+│   ├── Y4kEUIoFVDYyodJE.json       # Job Scout · Nightly TTL Cleanup
 │   └── g6qa4e5XqLAKtO9R.json       # Job Scout · Error Handler
 └── scripts/
     ├── db-smoke-test.sh            # Schema, dedup & least-privilege role verification
@@ -34,10 +38,14 @@ Self-hosted, GDPR-compliant job discovery and rubric-calibrated LLM scoring pipe
 
 | Workflow | ID | Role |
 |---|---|---|
-| **Job Scout · Main Ingestion** | `C7KlkGM5tHa0EpX2` | Twice-daily schedule (`07:10` / `18:40` `Europe/Berlin`, 0–20 min production jitter), loads config, runs BA adapter, pre-filters & upserts jobs, enforces `SEED_MODE` and `MAX_LLM_EVALS_PER_RUN`, sends Telegram alerts/digests (`[#id]` + `/analyze <id>`), and records `source_runs`. |
+| **Job Scout · Main Ingestion** | `C7KlkGM5tHa0EpX2` | Twice-daily schedule (`07:10` / `18:40` `Europe/Berlin`, 0–20 min production jitter), loads config, runs all 4 ATS adapters via `Merge(4)`, pre-filters & L2-dedups in Postgres, enforces `SEED_MODE` and `MAX_LLM_EVALS_PER_RUN`, sends Telegram alerts/digests (`[#id]` + `/analyze <id>`), records per-source `source_runs`, and triggers `[WARN] Source Adapter Degraded` health alerts (3 consecutive 0-yield runs or `>20%` error rate). |
 | **Job Scout · Sub · BA Adapter** | `sEsWVdx369L8MzMn` | Polls Bundesagentur `/pc/v6/jobs`, runs L1 + `company_blocklist` filtering before `/pc/v4/jobdetails/{b64}` fetches (2–5s jitter, 3-error circuit breaker, safe 0-new-IDs branch). |
+| **Job Scout · Sub · Greenhouse Adapter** | `YRUhQwcK7TG3fONa` | Polls configured Greenhouse Boards API endpoints (`?content=true`), unescapes HTML entities, strips tracking params, enforces 2–5s jitter + 3-error circuit breaker, and runs L1 + blocklist dedup. |
+| **Job Scout · Sub · Lever Adapter** | `5RMlauBuQbwymmky` | Polls configured Lever EU (`api.eu.lever.co`) and global (`api.lever.co`) postings APIs (`?mode=json`), maps `lists` + `descriptionPlain`, enforces 2–5s jitter + 3-error circuit breaker, and runs L1 + blocklist dedup. |
+| **Job Scout · Sub · Personio Adapter** | `gJOntywavwKM1PuN` | Checks cached `robots.txt` (24h TTL) and `TDM-Reservation` headers before polling `{slug}.jobs.personio.de/xml?language=de`, parses feeds with native n8n `XML` node, enforces 2–5s jitter + 3-error circuit breaker, and runs L1 + blocklist dedup. |
 | **Job Scout · Sub · Score Job** | `SOr0qEUUm7yWmSNm` | Converts HTML to Markdown, strips PII & recruiter contact blocks, trims by section priority (~3,000 tokens), wraps postings in `<untrusted_job_posting>`, calls `KI:connect` (`qwen3.8-27b`, 120s timeout), strips `<think>` blocks, validates `schema_v1`, computes `fit_score` & `eligible` deterministically, and persists to Postgres or `ingestion_dlq`. |
-| **Job Scout · Error Handler** | `g6qa4e5XqLAKtO9R` | Global `errorWorkflow` attached to all 3 pipeline workflows; logs unhandled errors to `ingestion_dlq` and sends a Telegram warning. |
+| **Job Scout · Nightly TTL Cleanup** | `Y4kEUIoFVDYyodJE` | Runs daily at `03:15` `Europe/Berlin` calling `SELECT jobscout_ttl_cleanup();` to null `sanitized_markdown` on non-matching jobs older than 30 days while preserving dedup hashes and `saved`/`applied`/`blacklisted` archives. |
+| **Job Scout · Error Handler** | `g6qa4e5XqLAKtO9R` | Global `errorWorkflow` attached to all pipeline workflows; logs unhandled errors to `ingestion_dlq` and sends a Telegram warning. |
 
 ## Prerequisites
 

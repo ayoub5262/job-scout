@@ -8,9 +8,13 @@ Tracks implementation of [architecture.md](architecture.md) across Phase 1 (Mile
 
 - **n8n version:** `3.4.5` (pinned via `N8N_IMAGE_TAG=3.4.5`)
 - **Workflows:**
-  - `Job Scout · Error Handler`: `g6qa4e5XqLAKtO9R` *(published, attached as `errorWorkflow` on all 3 pipeline workflows)*
+  - `Job Scout · Error Handler`: `g6qa4e5XqLAKtO9R` *(published, attached as `errorWorkflow` on all pipeline workflows)*
   - `Job Scout · Sub · Score Job`: `SOr0qEUUm7yWmSNm` *(published, tags: `jobscout`, `subworkflow`)*
   - `Job Scout · Sub · BA Adapter`: `sEsWVdx369L8MzMn` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · Greenhouse Adapter`: `YRUhQwcK7TG3fONa` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · Lever Adapter`: `5RMlauBuQbwymmky` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Sub · Personio Adapter`: `gJOntywavwKM1PuN` *(published, tags: `jobscout`, `subworkflow`)*
+  - `Job Scout · Nightly TTL Cleanup`: `Y4kEUIoFVDYyodJE` *(published, tag: `jobscout`, daily `03:15` Europe/Berlin)*
   - `Job Scout · Main Ingestion`: `C7KlkGM5tHa0EpX2` *(published, tag: `jobscout`)*
 - **Credentials:**
   - `Postgres account` (`postgres`): `axLgoDv3pGJYAelk`
@@ -55,14 +59,14 @@ Tracks implementation of [architecture.md](architecture.md) across Phase 1 (Mile
 
 ## Phase 1 · Milestone 2 — Additional ATS Adapters & Operations
 
-- [ ] Populate target German/NRW company slugs in `config/sources.json` (`greenhouse`, `lever`, `personio`)
-- [ ] Build `Job Scout · Sub · Greenhouse Adapter` (`GET /v1/boards/{token}/jobs?content=true`)
-- [ ] Build `Job Scout · Sub · Lever Adapter` (`api.eu.lever.co` + `api.lever.co` `?mode=json`)
-- [ ] Build `Job Scout · Sub · Personio Adapter` (`{company}.jobs.personio.de/xml?language=de` with cached `robots.txt` / `TDM-Reservation` check)
-- [ ] Wire all 4 adapters into `Job Scout · Main Ingestion` and verify L2 cross-source deduplication (`alternate_urls` appended without re-scoring)
-- [ ] Build nightly **GDPR 30-day TTL Cleanup** workflow calling `SELECT jobscout_ttl_cleanup();`
-- [ ] Add **Zero-Yield / Silent-Breakage Health Alert** (Telegram `[WARN] Source Adapter Degraded` after 3 consecutive 0-yield runs or `>20%` error rate)
-- [ ] Re-export all workflows via `scripts/export-workflows.sh` and commit
+- [x] Populate target German/NRW company slugs in `config/sources.json` (`greenhouse`: 6 boards, `lever`: 3 boards, `personio`: 4 boards — all live-verified)
+- [x] Build & publish `Job Scout · Sub · Greenhouse Adapter` (`YRUhQwcK7TG3fONa` — `GET /v1/boards/{token}/jobs?content=true`, HTML entity unescaping, tracking param stripping, 2–5s jitter, 3-error circuit breaker, L1 dedup)
+- [x] Build & publish `Job Scout · Sub · Lever Adapter` (`5RMlauBuQbwymmky` — `api.eu.lever.co` + `api.lever.co` `?mode=json` with `fullResponse: true`, 2–5s jitter, 3-error circuit breaker, L1 dedup)
+- [x] Build & publish `Job Scout · Sub · Personio Adapter` (`gJOntywavwKM1PuN` — `{slug}.jobs.personio.de/xml?language=de` with 24h cached `robots.txt` + `TDM-Reservation` compliance gate, native `XML` node parsing, 2–5s jitter, L1 dedup)
+- [x] Wire all 4 adapters into `Job Scout · Main Ingestion` (`C7KlkGM5tHa0EpX2` via `Merge(4)` + per-source `source_runs`): verified `SEED_MODE=true` backfill (exec `28`: `ba` 97, `greenhouse` 187, `lever` 428, `personio` 75, 0 errors), L1 dedup re-run (exec `34`: `new_count = 0` across all 4 sources), and L2 cross-source deduplication (`alternate_urls` appended, `outcome = 'l2_duplicate'`, no re-scoring)
+- [x] Build & publish nightly **GDPR 30-day TTL Cleanup** workflow (`Y4kEUIoFVDYyodJE`, `03:15` Europe/Berlin calling `SELECT jobscout_ttl_cleanup();`, verified via exec `30` + 31-day transactional test preserving `saved` rows)
+- [x] Add **Zero-Yield / Silent-Breakage Health Alert** (`Check Source Health` + `Send Health Warning` Telegram `[WARN] Source Adapter Degraded` after 3 consecutive 0-yield runs or `>20%` error rate; verified via transactional SQL test)
+- [x] Re-export all 8 published workflows via `scripts/export-workflows.sh` (0 `pinData`) and commit
 
 ---
 

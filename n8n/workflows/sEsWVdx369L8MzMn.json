@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-07T22:11:47.942Z",
+  "updatedAt": "2026-12-08T15:04:12.591Z",
   "createdAt": "2026-12-07T21:36:35.799Z",
   "id": "sEsWVdx369L8MzMn",
   "name": "Job Scout · Sub · BA Adapter",
@@ -202,7 +202,7 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const staticData = $getWorkflowStaticData('global');\nreturn [{\n  json: {\n    postings: staticData.postings || [],\n    fetched_count: staticData.fetchedCount || 0,\n    http_error_count: staticData.httpErrorCount || 0,\n    circuit_breaker_tripped: (staticData.consecutiveErrors || 0) >= 3\n  }\n}];"
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nreturn [{\n  json: {\n    source: 'ba',\n    postings: staticData.postings || [],\n    fetched_count: staticData.fetchedCount || 0,\n    http_error_count: staticData.httpErrorCount || 0,\n    total_requests: (staticData.fetchedCount || 0) + (staticData.httpErrorCount || 0),\n    circuit_breaker_tripped: (staticData.consecutiveErrors || 0) >= 3\n  }\n}];"
       }
     },
     {
@@ -609,84 +609,8 @@
     "global": {
       "consecutiveErrors": 0,
       "httpErrorCount": 0,
-      "postings": [
-        {
-          "source": "ba",
-          "external_id": "12811-2358267-S",
-          "canonical_url": "https://www.arbeitsagentur.de/jobsuche/jobdetail/12811-2358267-S",
-          "company_name": "Materna Information & Communications SE",
-          "title": "Werkstudent C# Softwareentwicklung (m/w/d), Dortmund",
-          "city": "Dortmund",
-          "region": "NORDRHEIN_WESTFALEN",
-          "raw_location": [
-            {
-              "adresse": {
-                "strasse": "Robert-Schuman-Straße 20",
-                "plz": "44263",
-                "ort": "Dortmund",
-                "region": "NORDRHEIN_WESTFALEN",
-                "land": "DEUTSCHLAND"
-              },
-              "breite": 51.4882986,
-              "laenge": 7.4784034
-            }
-          ],
-          "work_mode_hint": "HYBRID_OR_REMOTE",
-          "description_raw": "Die Materna Group ist mit über 4.500 Mitarbeitenden weltweit und mehr als 40 Jahren Erfahrung ein führender IT-Dienstleister. Wir arbeiten mit dem ,,Who is Who\" der Industrie- und Behördenszene. Als Familienunternehmen und eines der größten mittelständischen IT-Unternehmen in Deutschland gestalten wir die digitale Transformation von Unternehmen und Behörden aktiv mit. Auch Studierenden bieten wir an unseren Standorten spannende Möglichkeiten, frühzeitig praktische Erfahrung in einem innovativen IT-Umfeld zu sammeln. Du möchtest dein Wissen aus dem Studium in der Praxis anwenden und erste Erfahrungen in der Softwareentwicklung vertiefen? Dann starte als Werkstudent C# Softwareentwicklung (m/w/d) im #TeamMaterna und unterstütze uns bei der Entwicklung innovativer Softwarelösungen für Regierungs- und Verwaltungsorganisationen. Als Werkstudent C# Softwareentwicklung bist du integraler Bestandteil im Entwicklungsteam bei der Konzeption, Entwicklung und Wartung benutzerfreundlicher Anwendungen, Weblösungen und umfangreicher Softwareplattformen auf Basis von C# und der .NET-Plattform (.NET-Framework, .NET-Core oder .NET5+). begleitest du aktiv alle Phasen des Softwareentwicklungsprozesses - von der Anforderungsanalyse über Architektur- und Designentscheidungen bis hin zur Implementierung, Testautomatisierung, Testdurchführung und Wartung - verbunden mit der Motivation, Verwaltungsprozesse zu digitalisieren. analysierst du bestehende Anwendungen, führst Fehleranalysen (Debugging), Codeanalysen und kontinuierliche Verbesserung bestehender C#-basierter Systeme durch. partizipierst du an Code-Reviews, stellst die Wartbarkeit und Einhaltung unserer Entwicklungsstandards sicher. Dein Profil Das bringst du mit  Ein Studium der Informatik, Wirtschaftsinformatik, Software Engineering oder eines vergleichbaren technischen Studiengangs Erste praktische Erfahrungen in der Softwareentwicklung mit C# Kenntnisse in der objektorientierten Programmierung sowie idealerweise in gängigen Softwarearchitekturen und Design Patterns Hohe Motivation, dich in moderne Architekturkonzepte und Softwareentwicklungsmethoden einzuarbeiten Sehr gute Deutschkenntnisse (C1) sowie gute Englischkenntnisse Das zeichnet dich persönlich aus Du agierst teamorientiert und überzeugst durch eine proaktive sowie lösungsorientierte Kommunikation im agilen Austausch mit deinem Team und den Bedarfsträgern. Du bringst eine ausgeprägte Bereitschaft zur Mitgestaltung ein. Es bereitet dir Freude, kreative Impulse zu setzen, technologische Trends zu hinterfragen und diese gemeinsam im Team zu tragfähigen Lösungen weiterzuentwickeln. Du arbeitest eigenverantwortlich und mit hoher Lernbereitschaft. Neue Technologien und komplexe fachliche Fragestellungen motivieren dich, sodass du dich schnell in neue Themen einarbeitest und zunehmend Verantwortung für deine Aufgaben übernimmst. Benefits Uni first, Job second - mit sinnvoller Flexibilität: Du arbeitest überwiegend vor Ort im Office, damit du nah am Team und am Geschehen bist. Wenn es dein Studium oder deine Aufgabenlage erfordern, kannst du in Abstimmung auch mal aus dem Homeoffice arbeiten. Praxis statt grauer Theorie: Tauche in echte Unternehmensprozesse ein und sammle wertvolle Praxiserfahrung in unseren internen Services für die gesamte Materna-Gruppe. Buddy-Programm - dein perfekter Start: Ab Tag eins steht dir eine erfahrene Kollegin oder ein erfahrener Kollege zur Seite. Dein Buddy hilft dir beim Ankommen, zeigt dir die wichtigsten Wege und sorgt dafür, dass du dich direkt sicher und wohlfühlst. Lerne von echten Experts: Arbeite eng mit Experten und Expertinnen zusammen, die ihr Wissen gerne teilen. So sammelst du Skills, die dich im Studium UND später im Job weiterbringen. NETWORKING Deluxe - fachlich & entspannt: Ob Austausch-Sessions, interne Events oder gemeinsame Feiern - hier knüpfst du Kontakte, die bleiben.  Come as you are!: Wir stehen auf Authentizität. Bei uns ist Duz-Kultur Standard, flache Hierarchien sorgen für eine entspannte Atmosphäre und du kannst einfach du selbst sein. Interessiert? Werde Teil der Materna-Story! Wir freuen uns auf deine Bewerbung! Unser Auswahlprozess besteht i.d.R. aus einem umfangreichen Vorstellungsgespräch entweder als Videointerview oder vor Ort an unserem Standort. Wende dich bei Fragen gerne an mich.",
-          "partner_url": "www.finest-jobs.com"
-        },
-        {
-          "source": "ba",
-          "external_id": "10001-1004018125-S",
-          "canonical_url": "https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1004018125-S",
-          "company_name": "Lovion GmbH",
-          "title": "Werkstudent*in (m/w/d) Erforschung KI-Anwendungen",
-          "city": "Dortmund",
-          "region": "NORDRHEIN_WESTFALEN",
-          "raw_location": [
-            {
-              "adresse": {
-                "strasse": "Phoenixseestr.",
-                "hausnummer": "6",
-                "plz": "44263",
-                "ort": "Dortmund",
-                "region": "NORDRHEIN_WESTFALEN",
-                "land": "DEUTSCHLAND"
-              },
-              "breite": 51.48888483200005,
-              "laenge": 7.508767846000069
-            }
-          ],
-          "work_mode_hint": "HYBRID_OR_REMOTE",
-          "description_raw": "Willkommen bei der **ITS Gruppe**, einem Unternehmen mit **über 600 Mitarbeitenden** an Bord und 20 Standorten in Deutschland und weltweit. Wir sind bekannt für unsere führende Rolle in Sachen Software und Services und sind die Wegbereiter für die Veränderungen von morgen. Unsere Kundinnen und Kunden im Bereich der Netzbetreiber setzen schon heute auf unsere Lösungen im Bereich Geographische Informationssysteme (GIS) und Betriebsinformationssysteme (BIS).\n\n**Aber jetzt zu Dir**: Bist Du bereit, Teil eines engagierten und qualifizierten Teams zu werden, das nicht nur zusammenarbeitet, sondern auch gemeinsam Großes erreichen möchte? Bei uns geht es nicht nur um Karriere, sondern auch um die Möglichkeit, Deinen eigenen Weg zu gestalten.\n\n**Bei uns steht der Mensch im Mittelpunkt.**\n\nWir glauben fest daran, dass Vielfalt die Grundlage für Innovation und Erfolg ist. Deshalb fördern wir ein offenes, respektvolles Arbeitsumfeld, in dem sich jede Person unabhängig von Herkunft, Geschlecht, Alter, sexueller Orientierung oder individuellen Lebenswegen entfalten kann. Unsere Unternehmenskultur zeichnet sich durch Zusammenarbeit, gegenseitige Unterstützung und einen starken Teamgeist aus. Wir bieten Dir die Flexibilität, Beruf- und Privatleben in Einklang zu bringen, und schaffen Raum für persönliche und berufliche Weiterentwicklung. Gemeinsam gestalten wir die digitale Zukunft – und dabei zählt jede Meinung.\n\nZur Verstärkung unseres Teams suchen wir aktuell einen\n\n**Werkstudent\\*in (m/w/d) Erforschung KI-Anwendungen** \n\nfür unseren Hauptsitz direkt am Dortmunder Phoenixsee.\n\nSchon in der Abschlussphase? Kein Problem! Gern stellen wir auch Themen für\n\n**Abschlussarbeiten (Bachelor/Master)**\n\nzur Verfügung und begleiten Dich bis zum Abschluss und darüber hinaus.\n\n**Darum geht's:**\n\n- Du unterstützt bei der Forschung, Konzeption und Weiterentwicklung von Anwendungen und Lösungskonzepten im Umfeld Künstlicher Intelligenz\n- Die Recherche, Erprobung und Bewertung von KI-Modellen und Tools für unterschiedliche Anwendungsfälle gehören zu Deinen Aufgaben\n- Bei der prototypischen Umsetzung von KI-Anwendungen wirkst Du mit und begleitest die Weiterentwicklung\n- Dabei arbeitest Du eng mit Entwicklerteams, Fachbereichen sowie KI-Expertinnen und -Experten innerhalb der Unternehmensgruppe zusammen\n- Zudem beobachtest Du aktuelle Entwicklungen im Bereich Künstliche Intelligenz und bringst neue Ideen und Impulse für potenzielle Anwendungsfälle ein\n\n**Das bringst Du mit:**\n\n- Du befindest Dich in einem Studium der Informatik, Künstlichen Intelligenz, Data Science, Wirtschaftsinformatik oder eines vergleichbaren Studiengangs\n- Interesse an aktuellen Entwicklungen und Technologien im Bereich Künstliche Intelligenz zeichnet Dich aus\n- Erste praktische Erfahrungen in der Softwareentwicklung sind von Vorteil\n- Eine strukturierte und eigenständige Arbeitsweise bringst Du ebenso mit wie Freude an der Zusammenarbeit im Team\n- Außerdem hast Du Interesse an der Energie- und Netzwirtschaftsbranche\n- Sichere Deutschkenntnisse in Wort und Schrift runden Dein Profil ab\n- Neugier, Lernbereitschaft und die Motivation, neue Technologien kennenzulernen und anzuwenden, vervollständigen Dein Profil\n\nWir sind Marktführer im Bereich der raumbezogenen Datenverarbeitung für die Energieversorgung in Deutschland. Wenn Du an der Zukunft unserer Infrastruktur mitarbeiten möchtest und Dir die einfache Informatik zu langweilig ist, dann bewirb Dich jetzt.\n\n**Entdecke die fantastischen Benefits, die auf Dich warten:**\n\n- Ein sechsmonatiges Schulungsprogramm, das nicht nur Wissen, sondern auch Leidenschaft vermittelt.\n- Gestalte Deine Arbeitszeit wie Du es willst! Mit unseren flexiblen Arbeitszeiten, individuellen Auszeit-Modelle und Remote Work Möglichkeiten, stehst Du bei uns im Vordergrund.\n- Weiterbildungsmöglichkeiten, damit Du immer am Puls der Zeit bist.\n- Eine attraktive Vergütung, die Deine Leistungen wertschätzt.\n- Gemeinsame sportliche Events, um nicht nur das Team zu stärken, sondern auch miteinander Spaß zu haben.\n- Tutorinnen und Tutoren und Mentorinnen und Mentoren, die Dir den Rücken stärken und mit Rat und Tat zur Seite stehen.\n- Zusammenarbeit in starken, dynamischen Teams mit flachen Hierarchien und einem Arbeitsumfeld auf Augenhöhe.\n- Von inspirierenden Gesundheitstagen über gemeinsame Workouts bis hin zu ergonomischen Arbeitsplätzen – wir fördern nicht nur die körperliche Fitness, sondern auch das Teamgefühl und die Produktivität!\n- Entdecke eine Welt voller Vorteile mit Corporate Benefits! Exklusive Angebote, Rabatte und besondere Extras warten auf Dich!\n- Kleine Gesten, die Großes bewirken – Mit einer Auswahl an ausgewählten Geschenken und Prämien feiern wir Deine Meilensteine im Leben. \n- Ein sicherer Arbeitsplatz in einer zukunftsorientierten Branche – mit Deinen Fähigkeiten trägst Du dazu bei, die Welt der Netzbetreibenden digital am Laufen zu halten.\n\nBereit, mit uns gemeinsam Großes zu erreichen? Wir freuen uns darauf, mit Dir die nächsten Erfolge zu feiern!",
-          "partner_url": "http://www.arbeitsagentur.de"
-        },
-        {
-          "source": "ba",
-          "external_id": "12288-4995251448-S",
-          "canonical_url": "https://www.arbeitsagentur.de/jobsuche/jobdetail/12288-4995251448-S",
-          "company_name": "Scheidt & Bachmann Signalling Systems GmbH",
-          "title": "Junior Software Developer (m/w/d) C++ mit Projekterfahrung",
-          "city": "Mönchengladbach",
-          "region": "NORDRHEIN_WESTFALEN",
-          "raw_location": [
-            {
-              "adresse": {
-                "plz": "41238",
-                "ort": "Mönchengladbach",
-                "region": "NORDRHEIN_WESTFALEN",
-                "land": "DEUTSCHLAND"
-              },
-              "breite": 51.1659057,
-              "laenge": 6.4800919
-            }
-          ],
-          "work_mode_hint": "HYBRID_OR_REMOTE",
-          "description_raw": "Scheidt & Bachmann – Mobilität, die verbindet Ob beim Bahnfahren,\nParken, Tanken bzw. Laden oder bei der Nutzung des öffentlichen\nNahverkehrs – mit großer Wahrscheinlichkeit hast Du dabei schon\nunsere Technik genutzt. Seit über 150 Jahren entwickeln wir\ninnovative und nachhaltige Systeme für eine Mobilitätsinfrastruktur,\ndie weltweit Menschen und Güter sicher, schnell und komfortabel ans\nZiel bringt. Als Familienunternehmen leben wir Werte wie Vertrauen,\nVerlässlichkeit und Zusammenhalt – und gestalten gemeinsam die\nMobilität von morgen. Der Geschäftsbereich Systeme für\nSignaltechnik – Leit- und Sicherungstechnik, die bewegt Du kennst\ndie Bahn – wir sorgen dafür, dass sie sicher fährt. Mit unseren\ndigitalen Komplettlösungen für Leit- und Sicherungstechnik sorgen\nwir dafür, dass Züge pünktlich, sicher und effizient unterwegs sind\n– und das weltweit. Ob Stellwerke, Bahnübergänge oder Leitsysteme:\nWir bringen die Digitalisierung auf die Schiene und machen den\nBahnbetrieb fit für die Zukunft – smarter, grüner, zuverlässiger.\nUnd genau dafür brauchen wir Dich! Werde Teil einer echten\nZukunftsmission! Wir suchen Dich als Junior Software Developer (m/w/d)\nC++ mit Projekterfahrung zur Unterstützung unserer\nSimulations-Entwicklung im Testcenter in unserer Tochtergesellschaft\nScheidt & Bachmann Signalling Systems GmbH am Standort\nMönchengladbach. Deine Erwartungen und unser Angebot Komplexe\nSoftwarelösungen begeistern Dich? Du gestaltest die Weiterentwicklung\nunserer Simulationssoftware für Eisenbahnkomponenten in C++/Qt und\nbringst Deine bisherigen Kenntnisse gezielt ein. Du lernst gerne Neues\ndazu? Du bist bereit, Dich ergänzend zu C++ in TypeScript\neinzuarbeiten und Deine Kolleginnen und Kollegen bei der Entwicklung\nin dieser Programmiersprache zu unterstützen. Eine\neigenverantwortliche Arbeitsweise ist für Dich selbstverständlich?\nDu prägst die Zukunft unserer Simulationssoftware und bringst neue\ntechnische Features auf den Weg. Neue Ideen treiben Dich an und\nEntscheidungen triffst Du gern selbst? Als Softwareverantwortlicher\n(m/w/d) nutzt Du die Freiräume, die Dir geboten werden, um innovative\nLösungen voranzutreiben und Deine Entscheidungen fokussiert\numzusetzen. Du bist hilfsbereit und hast einen hohen\nQualitätsanspruch? Als Teil eines kleinen, eingespielten Teams\nunterstützt Du Deine Kolleginnen und Kollegen durch Code-Reviews und\nverbesserst die Testinfrastruktur unseres Testzentrums. Du denkst\nlangfristig und möchtest echten Einfluss nehmen? Du gestaltest die\nRoadmap aktiv mit und übernimmst perspektivisch die fachliche\nVerantwortung für unsere Simulationssoftware. Das bringst Du mit\nAbschluss: Informatikerin / Informatiker, Programmiererin /\nProgrammierer, Entwicklerin / Entwickler (m/w/d) oder vergleichbare\nAusbildungswege mit IT-Ausrichtung Praktische Erfahrungen in der\nEntwicklung und Programmierung von Software (C++) sowie Nutzung von\nEntwicklerwerkzeugen (Git, Jenkins etc.) im Unternehmens- oder\nInstitutsumfeld, Young Professionals sind ebenso willkommen Kenntnisse\nin C++ zwingend erforderlich Kenntnisse mit dem Framework Qt\nwünschenswert Sehr gute Deutschkenntnisse (mindestens C2) Gültige\nArbeitserlaubnis für die EU Teamfähigkeit sowie Bereitschaft, vor\nOrt in unserem Testzentrum Mönchengladbach im Team mit uns zu\narbeiten Wir bieten Dir Eine unbefristete Anstellung in einem\ninnovativen, krisensicheren und etablierten Unternehmen, in dem\nVielfalt und Gleichstellung zu unserer DNA gehören Work-Life-Balance\n: Freu Dich auf flexible, familienorientierte Arbeitszeiten,\nHomeoffice- und Teilzeitmöglichkeiten sowie einen\nKinderbetreuungszuschuss Gute Verpflegung : Entdecke das\nabwechslungsreiche Essensangebot in unserem modernen\nBetriebsrestaurant Strukturierte Einarbeitung und Buddy-Programm : Wir\nwollen, dass Du Dich von Beginn an wohlfühlst und Dein Know-how\ndirekt einbringen kannst Personalentwicklungs- und\nWeiterbildungsprogramme : Entwickle Dich kontinuierlich weiter, um\nDeinem Team immer wieder neue Impulse zu geben Jede Menge\nWertschätzung : Eine attraktive Vergütung ist für uns ebenso\nselbstverständlich wie ein kollegiales Miteinander auf Augenhöhe\nHast Du Interesse? Für weitere Fragen kontaktiere: Yvonne Kuzmanovic\n+49 2166 266-985 Karriere bei Scheidt & Bachmann Karriere-Videos\nBewirb Dich jetzt! Wenn es Dich reizt, Dich in unserem innovativen\nFamilienunternehmen einzubringen, dann bewirb Dich jetzt unter Angabe\nDeiner Gehaltsvorstellung. Scheidt & Bachmann GmbH Breite Straße 132\n| 41238 Mönchengladbach | Deutschland\nhttps://www.scheidt-bachmann.de/",
-          "partner_url": "www.xing.com"
-        }
-      ],
-      "fetchedCount": 98,
+      "postings": [],
+      "fetchedCount": 97,
       "listingsByRef": {
         "10001-1004108922-S": {
           "stellenangebotsart": "PRAKTIKUM_TRAINEE",
@@ -854,6 +778,88 @@
             "Wirtschaftsmathematiker/in"
           ]
         },
+        "18989-988999006-S": {
+          "stellenangebotsart": "ARBEIT",
+          "stellenangebotsTitel": "Praktikant:in / Werkstudent:in Risikomanagement (w/m/d)",
+          "quereinstiegGeeignet": false,
+          "arbeitszeitSchichtNachtWochenende": false,
+          "arbeitszeitTeilzeitAbend": false,
+          "arbeitszeitTeilzeitNachmittag": false,
+          "arbeitszeitTeilzeitVormittag": false,
+          "arbeitszeitTeilzeitFlexibel": false,
+          "arbeitszeitVollzeit": true,
+          "eintrittszeitraum": {
+            "von": "2027-01-01"
+          },
+          "verguetungsangabe": "KEINE_ANGABEN",
+          "vertragsdauer": "UNBEFRISTET",
+          "istGeringfuegigeBeschaeftigung": false,
+          "stellenlokationen": [
+            {
+              "adresse": {
+                "plz": "40474",
+                "ort": "Düsseldorf",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+              },
+              "breite": 51.2681627,
+              "laenge": 6.7513804
+            }
+          ],
+          "homeofficemoeglich": false,
+          "chiffrenummer": "2727_Dusseldorf",
+          "veroeffentlichungszeitraum": {
+            "von": "2026-12-08"
+          },
+          "datumErsteVeroeffentlichung": "2026-12-08",
+          "aenderungsdatum": "2026-12-08T14:38:39.817",
+          "hauptberuf": "Berater/in - digitale Transformation",
+          "firma": "PricewaterhouseCoopers GmbH WPG",
+          "arbeitgeberKundennummerHash": "zPih6G8KyiE8D4KBAxgK2zg2TvD0PwllAJbMmNxUD_U=",
+          "referenznummer": "18989-988999006-S",
+          "entfernung": 6,
+          "alleBerufe": [
+            "Berater/in - digitale Transformation"
+          ]
+        },
+        "10001-1002351467-S": {
+          "stellenangebotsart": "ARBEIT",
+          "stellenangebotsTitel": "Werkstudent/-in (m/w/d)",
+          "arbeitszeitTeilzeitAbend": true,
+          "arbeitszeitTeilzeitNachmittag": true,
+          "arbeitszeitTeilzeitVormittag": true,
+          "arbeitszeitVollzeit": true,
+          "eintrittszeitraum": {
+            "von": "2026-11-11"
+          },
+          "verguetungsangabe": "KEINE_ANGABEN",
+          "vertragsdauer": "UNBEFRISTET",
+          "stellenlokationen": [
+            {
+              "adresse": {
+                "plz": "50674",
+                "ort": "Köln",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+              },
+              "breite": 50.94051799400006,
+              "laenge": 6.930504714000051
+            }
+          ],
+          "veroeffentlichungszeitraum": {
+            "von": "2026-11-11"
+          },
+          "datumErsteVeroeffentlichung": "2025-12-29",
+          "aenderungsdatum": "2026-11-11T13:51:56.937",
+          "hauptberuf": "Jurist/in",
+          "firma": "Ghendler Ruvinskij Rechtsanwälte PartG mbB",
+          "arbeitgeberKundennummerHash": "0KgzdFq7Op87ICh8sb5j-hUhGPwJxxThmJHe8gVlYoo=",
+          "referenznummer": "10001-1002351467-S",
+          "entfernung": 33,
+          "alleBerufe": [
+            "Jurist/in"
+          ]
+        },
         "21008-2376983-S": {
           "stellenangebotsart": "PRAKTIKUM_TRAINEE",
           "stellenangebotsTitel": "Werkstudent:in Informationssicherheit",
@@ -896,44 +902,6 @@
           "entfernung": 6,
           "alleBerufe": [
             "Bürokaufmann/-frau"
-          ]
-        },
-        "10001-1002351467-S": {
-          "stellenangebotsart": "ARBEIT",
-          "stellenangebotsTitel": "Werkstudent/-in (m/w/d)",
-          "arbeitszeitTeilzeitAbend": true,
-          "arbeitszeitTeilzeitNachmittag": true,
-          "arbeitszeitTeilzeitVormittag": true,
-          "arbeitszeitVollzeit": true,
-          "eintrittszeitraum": {
-            "von": "2026-11-11"
-          },
-          "verguetungsangabe": "KEINE_ANGABEN",
-          "vertragsdauer": "UNBEFRISTET",
-          "stellenlokationen": [
-            {
-              "adresse": {
-                "plz": "50674",
-                "ort": "Köln",
-                "region": "NORDRHEIN_WESTFALEN",
-                "land": "DEUTSCHLAND"
-              },
-              "breite": 50.94051799400006,
-              "laenge": 6.930504714000051
-            }
-          ],
-          "veroeffentlichungszeitraum": {
-            "von": "2026-11-11"
-          },
-          "datumErsteVeroeffentlichung": "2025-12-29",
-          "aenderungsdatum": "2026-11-11T13:51:56.937",
-          "hauptberuf": "Jurist/in",
-          "firma": "Ghendler Ruvinskij Rechtsanwälte PartG mbB",
-          "arbeitgeberKundennummerHash": "0KgzdFq7Op87ICh8sb5j-hUhGPwJxxThmJHe8gVlYoo=",
-          "referenznummer": "10001-1002351467-S",
-          "entfernung": 33,
-          "alleBerufe": [
-            "Jurist/in"
           ]
         },
         "10001-1001754417-S": {
@@ -1202,7 +1170,7 @@
           "arbeitszeitTeilzeitFlexibel": false,
           "arbeitszeitVollzeit": false,
           "eintrittszeitraum": {
-            "von": "2026-12-03"
+            "von": "2026-12-08"
           },
           "verguetungsangabe": "KEINE_ANGABEN",
           "vertragsdauer": "UNBEFRISTET",
@@ -1225,7 +1193,7 @@
             "von": "2026-12-03"
           },
           "datumErsteVeroeffentlichung": "2026-12-03",
-          "aenderungsdatum": "2026-12-03T12:32:33.521",
+          "aenderungsdatum": "2026-12-08T07:35:13.831",
           "hauptberuf": "Betriebswirt/in (Fachschule) - Bank",
           "firma": "DEG-Deutsche Investitions- und Entwicklungsgesellschaft mbH",
           "arbeitgeberKundennummerHash": "u_hf2GFKhICEuIYwNxt_dhBM4c87aNeqQ90W-SRqm_o=",
@@ -1542,6 +1510,49 @@
             "IT-Berater/in"
           ]
         },
+        "10001-1004058268-S": {
+          "stellenangebotsart": "PRAKTIKUM_TRAINEE",
+          "stellenangebotsTitel": "Praktikant / Werkstudent Digitalisierung und Innovation Public Services (m/w/d)",
+          "arbeitszeitTeilzeitNachmittag": true,
+          "arbeitszeitTeilzeitVormittag": true,
+          "arbeitszeitVollzeit": true,
+          "eintrittszeitraum": {
+            "von": "2026-11-23"
+          },
+          "verguetungsangabe": "KEINE_ANGABEN",
+          "vertragsdauer": "BEFRISTET",
+          "befristungInMonaten": 24,
+          "stellenlokationen": [
+            {
+              "adresse": {
+                "strasse": "Bennigsen-Platz 1",
+                "hausnummer": "1",
+                "adresszusatz": "B1",
+                "plz": "40474",
+                "ort": "Düsseldorf",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+              },
+              "breite": 51.246429715,
+              "laenge": 6.770529229
+            }
+          ],
+          "homeofficemoeglich": true,
+          "homeofficetyp": "NACH_VEREINBARUNG",
+          "veroeffentlichungszeitraum": {
+            "von": "2026-11-23"
+          },
+          "datumErsteVeroeffentlichung": "2026-11-23",
+          "aenderungsdatum": "2026-11-23T17:52:39.571",
+          "hauptberuf": "Berater/in - digitale Transformation",
+          "firma": "BearingPoint  GmbH",
+          "arbeitgeberKundennummerHash": "gOb6QJOcog9ESI-iielT3m16ufsaWTdTO9ZtZq4qWTI=",
+          "referenznummer": "10001-1004058268-S",
+          "entfernung": 4,
+          "alleBerufe": [
+            "Berater/in - digitale Transformation"
+          ]
+        },
         "12465-1659477-1-S": {
           "stellenangebotsart": "PRAKTIKUM_TRAINEE",
           "stellenangebotsTitel": "Werkstudent (w/m/d) in der Notruf- und Serviceleitstelle – Datenadministration",
@@ -1584,49 +1595,6 @@
           "entfernung": 29,
           "alleBerufe": [
             "Anwendungssystemadministrator/in"
-          ]
-        },
-        "10001-1004058268-S": {
-          "stellenangebotsart": "PRAKTIKUM_TRAINEE",
-          "stellenangebotsTitel": "Praktikant / Werkstudent Digitalisierung und Innovation Public Services (m/w/d)",
-          "arbeitszeitTeilzeitNachmittag": true,
-          "arbeitszeitTeilzeitVormittag": true,
-          "arbeitszeitVollzeit": true,
-          "eintrittszeitraum": {
-            "von": "2026-11-23"
-          },
-          "verguetungsangabe": "KEINE_ANGABEN",
-          "vertragsdauer": "BEFRISTET",
-          "befristungInMonaten": 24,
-          "stellenlokationen": [
-            {
-              "adresse": {
-                "strasse": "Bennigsen-Platz 1",
-                "hausnummer": "1",
-                "adresszusatz": "B1",
-                "plz": "40474",
-                "ort": "Düsseldorf",
-                "region": "NORDRHEIN_WESTFALEN",
-                "land": "DEUTSCHLAND"
-              },
-              "breite": 51.246429715,
-              "laenge": 6.770529229
-            }
-          ],
-          "homeofficemoeglich": true,
-          "homeofficetyp": "NACH_VEREINBARUNG",
-          "veroeffentlichungszeitraum": {
-            "von": "2026-11-23"
-          },
-          "datumErsteVeroeffentlichung": "2026-11-23",
-          "aenderungsdatum": "2026-11-23T17:52:39.571",
-          "hauptberuf": "Berater/in - digitale Transformation",
-          "firma": "BearingPoint  GmbH",
-          "arbeitgeberKundennummerHash": "gOb6QJOcog9ESI-iielT3m16ufsaWTdTO9ZtZq4qWTI=",
-          "referenznummer": "10001-1004058268-S",
-          "entfernung": 4,
-          "alleBerufe": [
-            "Berater/in - digitale Transformation"
           ]
         },
         "10000-1208340480-S": {
@@ -2028,7 +1996,7 @@
           "arbeitszeitTeilzeitFlexibel": false,
           "arbeitszeitVollzeit": true,
           "eintrittszeitraum": {
-            "von": "2026-11-14"
+            "von": "2026-12-09"
           },
           "verguetungsangabe": "KEINE_ANGABEN",
           "vertragsdauer": "KEINE_ANGABE",
@@ -2051,7 +2019,7 @@
             "von": "2026-09-22"
           },
           "datumErsteVeroeffentlichung": "2025-07-08",
-          "aenderungsdatum": "2026-11-13T15:20:33.126",
+          "aenderungsdatum": "2026-12-08T15:16:19.502",
           "hauptberuf": "Informatiker/in",
           "firma": "EY Strategy & Transactions GmbH",
           "arbeitgeberKundennummerHash": "lXFy8SYIqt9CKiJvuVxdcCz7o46924xOru5DldaDLPI=",
@@ -2778,57 +2746,13 @@
             "Social-Media-Manager/in"
           ]
         },
-        "12951-c2742f94-fbd6-41d5--S": {
-          "stellenangebotsart": "PRAKTIKUM_TRAINEE",
-          "stellenangebotsTitel": "Werkstudent (m/w/d) Softwareentwicklung",
-          "quereinstiegGeeignet": false,
-          "arbeitszeitSchichtNachtWochenende": false,
-          "arbeitszeitTeilzeitAbend": true,
-          "arbeitszeitTeilzeitNachmittag": true,
-          "arbeitszeitTeilzeitVormittag": true,
-          "arbeitszeitTeilzeitFlexibel": false,
-          "arbeitszeitVollzeit": false,
-          "eintrittszeitraum": {
-            "von": "2026-11-30"
-          },
-          "verguetungsangabe": "KEINE_ANGABEN",
-          "vertragsdauer": "KEINE_ANGABE",
-          "istGeringfuegigeBeschaeftigung": false,
-          "stellenlokationen": [
-            {
-              "adresse": {
-                "strasse": "Elisabeth-Selbert-Straße 11",
-                "plz": "40764",
-                "ort": "Langenfeld (Rheinland)",
-                "region": "NORDRHEIN_WESTFALEN",
-                "land": "DEUTSCHLAND"
-              },
-              "breite": 51.1233592,
-              "laenge": 6.9345974
-            }
-          ],
-          "homeofficemoeglich": false,
-          "veroeffentlichungszeitraum": {
-            "von": "2026-11-30"
-          },
-          "datumErsteVeroeffentlichung": "2026-09-04",
-          "aenderungsdatum": "2026-11-30T09:06:52.473",
-          "externeURL": "https://www.heyjobs.co/de-de/jobs/c2742f94-fbd6-41d5-b929-171ac117d6c7?utm_content=ad_link&utm_medium=sjm-pr&utm_source=jobboerse",
-          "hauptberuf": "IT-Vertriebsbeauftragte/r",
-          "firma": "Octapharma Plasma GmbH",
-          "referenznummer": "12951-c2742f94-fbd6-41d5--S",
-          "entfernung": 14,
-          "alleBerufe": [
-            "IT-Vertriebsbeauftragte/r"
-          ]
-        },
         "20208-354501697f22196efb2-S": {
           "stellenangebotsart": "PRAKTIKUM_TRAINEE",
           "stellenangebotsTitel": "Werkstudent (m/w/d) Produktmanagement Kreuzfahrten",
           "quereinstiegGeeignet": false,
           "arbeitszeitTeilzeitVormittag": true,
           "eintrittszeitraum": {
-            "von": "2026-12-07"
+            "von": "2026-12-08"
           },
           "verguetungsangabe": "KEINE_ANGABEN",
           "vertragsdauer": "KEINE_ANGABE",
@@ -2850,7 +2774,7 @@
             "von": "2026-11-18"
           },
           "datumErsteVeroeffentlichung": "2026-11-18",
-          "aenderungsdatum": "2026-12-07T08:00:04.580",
+          "aenderungsdatum": "2026-12-08T07:36:04.468",
           "hauptberuf": "Produktmanager/in",
           "firma": "CHECK24 Services Personal GmbH",
           "arbeitgeberKundennummerHash": "ATlvyTemXbegu9lQNQ29igPMUF9O2QuFjimoEWazx40=",
@@ -3071,6 +2995,50 @@
           "arbeitgeberKundennummerHash": "ze09QsDO0k5ZqvEmGPIUJpRfuFEuQGzTmE_vInalH8k=",
           "referenznummer": "10001-1002780818-S",
           "entfernung": 33,
+          "alleBerufe": [
+            "Softwareentwickler/in"
+          ]
+        },
+        "13635-b304276e_JB5314899-S": {
+          "stellenangebotsart": "ARBEIT",
+          "stellenangebotsTitel": "(Junior) Softwareentwickler (m/w/d) – Webshop & KI-gestützte",
+          "quereinstiegGeeignet": false,
+          "arbeitszeitSchichtNachtWochenende": false,
+          "arbeitszeitTeilzeitAbend": false,
+          "arbeitszeitTeilzeitNachmittag": false,
+          "arbeitszeitTeilzeitVormittag": false,
+          "arbeitszeitTeilzeitFlexibel": false,
+          "arbeitszeitVollzeit": true,
+          "eintrittszeitraum": {
+            "von": "2026-12-08"
+          },
+          "verguetungsangabe": "KEINE_ANGABEN",
+          "vertragsdauer": "UNBEFRISTET",
+          "istGeringfuegigeBeschaeftigung": false,
+          "stellenlokationen": [
+            {
+              "adresse": {
+                "plz": "40670",
+                "ort": "Meerbusch",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+              },
+              "breite": 51.2757206,
+              "laenge": 6.6332067
+            }
+          ],
+          "homeofficemoeglich": false,
+          "chiffrenummer": "2921417",
+          "veroeffentlichungszeitraum": {
+            "von": "2026-12-08"
+          },
+          "datumErsteVeroeffentlichung": "2026-12-08",
+          "aenderungsdatum": "2026-12-08T12:49:53.296",
+          "externeURL": "https://www.jobexport.de/job/5314899.html?exp=81&cid=b304276e-44af-4642-b4a8-2c03274f75e9",
+          "hauptberuf": "Softwareentwickler/in",
+          "firma": "Inwerk GmbH",
+          "referenznummer": "13635-b304276e_JB5314899-S",
+          "entfernung": 14,
           "alleBerufe": [
             "Softwareentwickler/in"
           ]
@@ -3754,51 +3722,6 @@
             "Personalentwickler/in"
           ]
         },
-        "15939-BB-635542-7878-5706-S": {
-          "stellenangebotsart": "PRAKTIKUM_TRAINEE",
-          "stellenangebotsTitel": "Werkstudent HR Reporting (m/w/d)",
-          "quereinstiegGeeignet": false,
-          "arbeitszeitSchichtNachtWochenende": false,
-          "arbeitszeitTeilzeitAbend": false,
-          "arbeitszeitTeilzeitNachmittag": true,
-          "arbeitszeitTeilzeitVormittag": true,
-          "arbeitszeitTeilzeitFlexibel": false,
-          "arbeitszeitVollzeit": false,
-          "eintrittszeitraum": {
-            "von": "2026-10-09"
-          },
-          "verguetungsangabe": "KEINE_ANGABEN",
-          "vertragsdauer": "BEFRISTET",
-          "befristetBis": "2027-10-09",
-          "istGeringfuegigeBeschaeftigung": false,
-          "stellenlokationen": [
-            {
-              "adresse": {
-                "plz": "40476",
-                "ort": "Düsseldorf",
-                "region": "NORDRHEIN_WESTFALEN",
-                "land": "DEUTSCHLAND"
-              },
-              "breite": 51.2477131,
-              "laenge": 6.7819093
-            }
-          ],
-          "homeofficemoeglich": false,
-          "chiffrenummer": "DE20921",
-          "veroeffentlichungszeitraum": {
-            "von": "2026-10-09"
-          },
-          "datumErsteVeroeffentlichung": "2026-10-09",
-          "aenderungsdatum": "2026-10-09T10:07:13.993",
-          "hauptberuf": "Personalsachbearbeiter/in",
-          "firma": "Rheinmetall AG",
-          "arbeitgeberKundennummerHash": "mDtoRsc-Vw0swe56F2UrizVz-AWYNSy7i3tzAduv66s=",
-          "referenznummer": "15939-BB-635542-7878-5706-S",
-          "entfernung": 3,
-          "alleBerufe": [
-            "Personalsachbearbeiter/in"
-          ]
-        },
         "15939-BB-635607-7878-2734-S": {
           "stellenangebotsart": "PRAKTIKUM_TRAINEE",
           "stellenangebotsTitel": "Werkstudent Organisational Management (m/w/d)",
@@ -4110,51 +4033,6 @@
           "entfernung": 41,
           "alleBerufe": [
             "Datenerfasser/in"
-          ]
-        },
-        "12608-1470621-4078-1-S": {
-          "stellenangebotsart": "PRAKTIKUM_TRAINEE",
-          "stellenangebotsTitel": "Werkstudent IT-Support und Projektmanagement (m/w/d)",
-          "quereinstiegGeeignet": false,
-          "arbeitszeitSchichtNachtWochenende": false,
-          "arbeitszeitTeilzeitAbend": true,
-          "arbeitszeitTeilzeitNachmittag": true,
-          "arbeitszeitTeilzeitVormittag": true,
-          "arbeitszeitTeilzeitFlexibel": false,
-          "arbeitszeitVollzeit": false,
-          "eintrittszeitraum": {
-            "von": "2026-11-25"
-          },
-          "verguetungsangabe": "KEINE_ANGABEN",
-          "vertragsdauer": "BEFRISTET",
-          "befristungInMonaten": 12,
-          "istGeringfuegigeBeschaeftigung": false,
-          "stellenlokationen": [
-            {
-              "adresse": {
-                "plz": "51149",
-                "ort": "Köln",
-                "region": "NORDRHEIN_WESTFALEN",
-                "land": "DEUTSCHLAND"
-              },
-              "breite": 50.9047717,
-              "laenge": 7.0449388
-            }
-          ],
-          "homeofficemoeglich": false,
-          "chiffrenummer": "987693-de_DE",
-          "veroeffentlichungszeitraum": {
-            "von": "2026-11-24"
-          },
-          "datumErsteVeroeffentlichung": "2026-11-24",
-          "aenderungsdatum": "2026-11-24T14:53:32.679",
-          "hauptberuf": "Betriebswirt/in (Fachschule) - Absatz/Marketing/Bachelor Professional in Wirtschaft",
-          "firma": "REWE digital GmbH",
-          "arbeitgeberKundennummerHash": "GZjytjsQi_ElRry4JQkVkOM_2tJ-rFWK7eetSqV_5fw=",
-          "referenznummer": "12608-1470621-4078-1-S",
-          "entfernung": 39,
-          "alleBerufe": [
-            "Betriebswirt/in (Fachschule) - Absatz/Marketing/Bachelor Professional in Wirtschaft"
           ]
         },
         "12608-1469788-4078-1-S": {
@@ -4917,9 +4795,9 @@
       "description": "Polls BA search pages, deduplicates across NRW radii, and filters known/blocklisted IDs in PostgreSQL"
     }
   ],
-  "versionId": "98702b98-4e09-4089-9a47-25ab969fe8f9",
-  "activeVersionId": "98702b98-4e09-4089-9a47-25ab969fe8f9",
-  "versionCounter": 5,
+  "versionId": "76a1cdbe-7a6a-4e82-88b3-745329ba9bb1",
+  "activeVersionId": "76a1cdbe-7a6a-4e82-88b3-745329ba9bb1",
+  "versionCounter": 6,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [
@@ -4957,7 +4835,7 @@
     }
   ],
   "versionMetadata": {
-    "name": "v1.0 Stage C verified",
-    "description": "Stage C verified: BA /pc/v6/jobs polling, L1 + blocklist dedup with 0-new-IDs safe branch, /pc/v4/jobdetails with 2-5s jitter & 3-error circuit breaker."
+    "name": "v1.1 Multi-source contract",
+    "description": "Milestone 2: return source and total_requests in BA Adapter summary for multi-source Main Ingestion tracking."
   }
 }

@@ -1,9 +1,9 @@
 {
-  "updatedAt": "2026-12-07T21:52:13.982Z",
+  "updatedAt": "2026-12-08T15:06:22.491Z",
   "createdAt": "2026-12-07T21:38:56.993Z",
   "id": "C7KlkGM5tHa0EpX2",
   "name": "Job Scout · Main Ingestion",
-  "description": "Twice-daily NRW/Remote job ingestion orchestrator: reads config, runs BA adapter, pre-filters & upserts jobs, scores up to MAX_LLM_EVALS_PER_RUN in non-seed mode, and sends Telegram alerts.",
+  "description": "Twice-daily multi-ATS NRW/Remote job orchestrator (BA, Greenhouse, Lever, Personio): pre-filters & L2-dedups in Postgres, scores via KI:connect, sends Telegram alerts, logs per-source runs & health warnings.",
   "active": true,
   "isArchived": false,
   "nodes": [
@@ -114,27 +114,6 @@
       }
     },
     {
-      "id": "226ec79b-8189-4878-95bd-95fdb3edcfaa",
-      "name": "Start source_runs",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
-      "position": [
-        1392,
-        336
-      ],
-      "parameters": {
-        "resource": "database",
-        "operation": "executeQuery",
-        "query": "INSERT INTO source_runs (source, status) VALUES ('ba', 'running') RETURNING id AS run_id;"
-      },
-      "credentials": {
-        "postgres": {
-          "id": "axLgoDv3pGJYAelk",
-          "name": "Postgres account"
-        }
-      }
-    },
-    {
       "id": "65d0ef23-cd66-40eb-a6b5-37ac23fba23a",
       "name": "Run BA Adapter",
       "type": "n8n-nodes-base.executeWorkflow",
@@ -194,7 +173,8 @@
             }
           ]
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "id": "f955b075-5207-4f88-8d2a-0d653774f6b1",
@@ -208,7 +188,7 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const summary = $input.first().json || {};\nconst postings = Array.isArray(summary.postings) ? summary.postings : [];\nconst seedMode = String($env.SEED_MODE || 'true').toLowerCase() === 'true';\n\nconst staticData = $getWorkflowStaticData('global');\nstaticData.runId = $('Start source_runs').first().json.run_id;\nstaticData.fetchedCount = Number(summary.fetched_count || 0);\nstaticData.httpErrorCount = Number(summary.http_error_count || 0);\nstaticData.newCount = 0;\nstaticData.filteredCount = 0;\nstaticData.duplicateCount = 0;\nstaticData.scoredCount = 0;\nstaticData.notifiedCount = 0;\nstaticData.notifiedIds = [];\nstaticData.dismissedIds = [];\nstaticData.seedMode = seedMode;\n\nif (postings.length === 0) {\n  return [{ json: { _empty: true } }];\n}\n\nconst out = [];\nfor (const p of postings) {\n  const title = String(p.title || '');\n  const desc = String(p.description_raw || '');\n  const nrwOrRemote = p.region === 'NORDRHEIN_WESTFALEN' || /remote|homeoffice|mobiles arbeiten/i.test(title + ' ' + desc);\n  const roleMatch = /(werkstudent|working student|junior|trainee|einsteiger|absolvent)/i.test(title) &&\n    !/\\b(senior|lead|principal|head of|ausbildung|pflichtpraktikum)\\b/i.test(title);\n  const partnerStub = Boolean(p.partner_url) && desc.trim().length < 300;\n\n  let status = seedMode ? 'baseline_indexed' : 'discovered';\n  let filterReason = null;\n  if (!nrwOrRemote) {\n    status = 'filtered_out';\n    filterReason = 'location_outside_nrw_and_not_remote';\n  } else if (!roleMatch) {\n    status = 'filtered_out';\n    filterReason = 'role_tier_mismatch';\n  } else if (partnerStub) {\n    status = 'filtered_out';\n    filterReason = 'METADATA_ONLY';\n  }\n\n  out.push({\n    json: {\n      _empty: false,\n      source: p.source,\n      external_id: p.external_id,\n      canonical_url: p.canonical_url,\n      company_name: p.company_name,\n      title: p.title,\n      city: p.city,\n      work_mode: p.work_mode_hint,\n      raw_location: p.raw_location,\n      sanitized_markdown: status === 'filtered_out' ? null : desc,\n      status,\n      filter_reason: filterReason,\n      description_raw: desc\n    }\n  });\n}\nreturn out;"
+        "jsCode": "const seedMode = String($env.SEED_MODE || 'true').toLowerCase() === 'true';\nconst staticData = $getWorkflowStaticData('global');\nstaticData.runStartedAt = new Date().toISOString();\nstaticData.sourceMetrics = {};\nstaticData.notifiedIds = [];\nstaticData.dismissedIds = [];\nstaticData.seedMode = seedMode;\n\nconst expectedSources = ['ba', 'greenhouse', 'lever', 'personio'];\nconst items = $input.all();\nconst allPostings = [];\n\nitems.forEach((item, idx) => {\n  const r = item.json || {};\n  const src = String(r.source || expectedSources[idx] || ('unknown_' + idx));\n  const hasErr = Boolean(r.error);\n  const fetched = Number(r.fetched_count || 0);\n  const httpErrs = Number(r.http_error_count || (hasErr ? 1 : 0));\n  const totalReq = Number(r.total_requests || (fetched + httpErrs) || (hasErr ? 1 : 0));\n\n  if (!staticData.sourceMetrics[src]) {\n    staticData.sourceMetrics[src] = {\n      source: src,\n      fetched_count: 0,\n      new_count: 0,\n      filtered_count: 0,\n      duplicate_count: 0,\n      scored_count: 0,\n      notified_count: 0,\n      http_error_count: 0,\n      total_requests: 0,\n      circuit_breaker_tripped: false\n    };\n  }\n  const m = staticData.sourceMetrics[src];\n  m.fetched_count += fetched;\n  m.http_error_count += httpErrs;\n  m.total_requests += totalReq;\n  m.circuit_breaker_tripped = m.circuit_breaker_tripped || Boolean(r.circuit_breaker_tripped) || hasErr;\n\n  if (Array.isArray(r.postings)) {\n    for (const p of r.postings) {\n      if (p) allPostings.push({ ...p, source: p.source || src });\n    }\n  }\n});\n\nif (allPostings.length === 0) {\n  return [{ json: { _empty: true } }];\n}\n\nconst nrwRe = /(nordrhein-westfalen|north rhine-westphalia|\\bnrw\\b|düsseldorf|duesseldorf|köln|koeln|cologne|dortmund|essen|duisburg|bochum|wuppertal|bielefeld|bonn|münster|muenster|mönchengladbach|moenchengladbach|gelsenkirchen|aachen|krefeld|oberhausen|hagen|hamm|mülheim|muelheim|leverkusen|solingen|herne|neuss|paderborn|bottrop|recklinghausen|remscheid|bergisch gladbach|siegen|witten|gütersloh|guetersloh|iserlohn|düren|dueren|ratingen|marl|lünen|luenen|velbert|minden|troisdorf|bocholt)/i;\nconst nonDeRe = /(united states|\\busa\\b|\\bu\\.s\\.\\b|canada|apac|latam|india|australia|singapore|japan|brazil|mexico)/i;\nconst deRegionRe = /(germany|deutschland|emea|europe|\\bdach\\b|\\bde\\b)/i;\nconst remoteRe = /(remote|homeoffice|mobiles arbeiten|ortsunabhängig)/i;\nconst roleIncludeRe = /(werkstudent|working student|junior|trainee|einsteiger|absolvent|studentische hilfskraft|associate\\s+(software|data|ml|ai|cloud|backend|engineer|developer)|entry[\\s-]level|graduate)/i;\nconst roleExcludeRe = /\\b(senior|lead|principal|staff|head of|director|vp|manager|ausbildung|pflichtpraktikum)\\b/i;\n\nconst out = [];\nfor (const p of allPostings) {\n  const title = String(p.title || '');\n  const desc = String(p.description_raw || '');\n  const locText = [\n    String(p.city || ''),\n    typeof p.raw_location === 'string' ? p.raw_location : JSON.stringify(p.raw_location || '')\n  ].join(' ');\n\n  const isNrw = p.region === 'NORDRHEIN_WESTFALEN' || nrwRe.test(locText);\n  const nonDeOnly = nonDeRe.test(locText) && !deRegionRe.test(locText);\n  const isRemoteDe = !nonDeOnly && (p.work_mode_hint === 'REMOTE' || remoteRe.test(title + ' ' + locText + ' ' + desc));\n  const nrwOrRemote = isNrw || isRemoteDe;\n  const roleMatch = roleIncludeRe.test(title) && !roleExcludeRe.test(title);\n  const partnerStub = Boolean(p.partner_url) && desc.trim().length < 300;\n\n  let status = seedMode ? 'baseline_indexed' : 'discovered';\n  let filterReason = null;\n  if (!nrwOrRemote) {\n    status = 'filtered_out';\n    filterReason = 'location_outside_nrw_and_not_remote';\n  } else if (!roleMatch) {\n    status = 'filtered_out';\n    filterReason = 'role_tier_mismatch';\n  } else if (partnerStub) {\n    status = 'filtered_out';\n    filterReason = 'METADATA_ONLY';\n  }\n\n  out.push({\n    json: {\n      _empty: false,\n      source: p.source,\n      external_id: p.external_id,\n      canonical_url: p.canonical_url,\n      company_name: p.company_name,\n      title: p.title,\n      city: p.city,\n      work_mode: p.work_mode_hint,\n      raw_location: p.raw_location,\n      sanitized_markdown: status === 'filtered_out' ? null : desc,\n      status,\n      filter_reason: filterReason,\n      description_raw: desc\n    }\n  });\n}\nreturn out;"
       }
     },
     {
@@ -280,7 +260,7 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst profileRaw = $('Parse Profile JSON').first().json;\nconst profile = profileRaw.data || profileRaw;\nconst preItems = $('Pre-Filter & Classify Postings').all();\nconst upsertItems = $input.all();\n\nconst toScore = [];\nfor (let i = 0; i < upsertItems.length; i++) {\n  const u = upsertItems[i].json || {};\n  const p = preItems[i]?.json || {};\n  if (u.outcome === 'l2_duplicate') {\n    staticData.duplicateCount = (staticData.duplicateCount || 0) + 1;\n    continue;\n  }\n  if (u.outcome === 'seen') {\n    continue;\n  }\n  if (u.outcome === 'inserted') {\n    staticData.newCount = (staticData.newCount || 0) + 1;\n    if (p.status === 'filtered_out') {\n      staticData.filteredCount = (staticData.filteredCount || 0) + 1;\n      continue;\n    }\n    if (p.status === 'discovered' && !staticData.seedMode) {\n      toScore.push({\n        json: {\n          _skip_score: false,\n          job_id: Number(u.job_id),\n          source: p.source,\n          external_id: p.external_id,\n          title: p.title,\n          company_name: p.company_name,\n          city: p.city || '',\n          canonical_url: p.canonical_url,\n          description_raw: p.description_raw,\n          candidate_profile: profile\n        }\n      });\n    }\n  }\n}\n\nif (toScore.length === 0) {\n  return [{ json: { _skip_score: true } }];\n}\nreturn toScore;"
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst metrics = staticData.sourceMetrics || {};\nconst profileRaw = $('Parse Profile JSON').first().json;\nconst profile = profileRaw.data || profileRaw;\nconst preItems = $('Pre-Filter & Classify Postings').all();\nconst upsertItems = $input.all();\n\nfunction ensureMetric(src) {\n  const k = String(src || 'unknown');\n  if (!metrics[k]) {\n    metrics[k] = {\n      source: k, fetched_count: 0, new_count: 0, filtered_count: 0,\n      duplicate_count: 0, scored_count: 0, notified_count: 0,\n      http_error_count: 0, total_requests: 0, circuit_breaker_tripped: false\n    };\n  }\n  return metrics[k];\n}\n\nconst toScore = [];\nfor (let i = 0; i < upsertItems.length; i++) {\n  const u = upsertItems[i].json || {};\n  const p = preItems[i]?.json || {};\n  const m = ensureMetric(p.source);\n  if (u.outcome === 'l2_duplicate') {\n    m.duplicate_count += 1;\n    continue;\n  }\n  if (u.outcome === 'seen') {\n    continue;\n  }\n  if (u.outcome === 'inserted') {\n    m.new_count += 1;\n    if (p.status === 'filtered_out') {\n      m.filtered_count += 1;\n      continue;\n    }\n    if (p.status === 'discovered' && !staticData.seedMode) {\n      toScore.push({\n        json: {\n          _skip_score: false,\n          job_id: Number(u.job_id),\n          source: p.source,\n          external_id: p.external_id,\n          title: p.title,\n          company_name: p.company_name,\n          city: p.city || '',\n          canonical_url: p.canonical_url,\n          description_raw: p.description_raw,\n          candidate_profile: profile\n        }\n      });\n    }\n  }\n}\n\nstaticData.sourceMetrics = metrics;\n\nif (toScore.length === 0) {\n  return [{ json: { _skip_score: true } }];\n}\nreturn toScore;"
       }
     },
     {
@@ -328,9 +308,9 @@
       "parameters": {
         "resource": "database",
         "operation": "executeQuery",
-        "query": "WITH u_notified AS (\n  UPDATE jobs SET status = 'notified'\n  WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text($1::jsonb)::bigint))\n),\nu_dismissed AS (\n  UPDATE jobs SET status = 'dismissed_low_score'\n  WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint))\n)\nUPDATE source_runs\nSET finished_at = now(),\n    status = 'completed',\n    fetched_count = $3,\n    new_count = $4,\n    filtered_count = $5,\n    duplicate_count = $6,\n    scored_count = $7,\n    notified_count = $8,\n    http_error_count = $9\nWHERE id = $10\nRETURNING id, status, fetched_count, new_count, filtered_count, duplicate_count, scored_count, notified_count, http_error_count;",
+        "query": "WITH u_notified AS (\n  UPDATE jobs SET status = 'notified'\n  WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text($1::jsonb)::bigint))\n),\nu_dismissed AS (\n  UPDATE jobs SET status = 'dismissed_low_score'\n  WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint))\n)\nINSERT INTO source_runs (\n  source, started_at, finished_at, status,\n  fetched_count, new_count, filtered_count, duplicate_count,\n  scored_count, notified_count, http_error_count\n)\nSELECT\n  r.source, $4::timestamptz, now(), r.status,\n  r.fetched_count, r.new_count, r.filtered_count, r.duplicate_count,\n  r.scored_count, r.notified_count, r.http_error_count\nFROM jsonb_to_recordset($3::jsonb) AS r(\n  source text, status text,\n  fetched_count int, new_count int, filtered_count int, duplicate_count int,\n  scored_count int, notified_count int, http_error_count int\n)\nRETURNING id, source, status, fetched_count, new_count, duplicate_count, scored_count, notified_count, http_error_count;",
         "options": {
-          "queryReplacement": "={{ [ $json.notified_ids_json, $json.dismissed_ids_json, $json.fetched_count, $json.new_count, $json.filtered_count, $json.duplicate_count, $json.scored_count, $json.notified_count, $json.http_error_count, $json.run_id ] }}"
+          "queryReplacement": "={{ [ $json.notified_ids_json, $json.dismissed_ids_json, $json.runs_json, $json.run_started_at ] }}"
         }
       },
       "credentials": {
@@ -474,7 +454,7 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst minScore = Number($env.ALERT_MIN_SCORE ?? 75);\nconst matches = [];\nconst dismissedIds = [];\nlet scoredCount = 0;\n\nfunction esc(s) {\n  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (!r.ok) continue;\n  scoredCount++;\n  if (r.eligible === true && Number(r.fit_score) >= minScore) {\n    matches.push(r);\n  } else {\n    dismissedIds.push(Number(r.job_id));\n  }\n}\n\nmatches.sort((a, b) => Number(b.fit_score) - Number(a.fit_score));\nstaticData.scoredCount = scoredCount;\nstaticData.notifiedCount = matches.length;\nstaticData.notifiedIds = matches.map((m) => Number(m.job_id));\nstaticData.dismissedIds = dismissedIds;\n\nif (matches.length === 0) {\n  return [{ json: { _no_alerts: true } }];\n}\n\nif (matches.length > 5) {\n  const lines = [`<b>Job Scout Digest (${matches.length} matches &gt;= ${minScore})</b>\\n`];\n  for (const m of matches.slice(0, 15)) {\n    lines.push(`• [#${m.job_id}] <b>${esc(m.title)}</b> — ${esc(m.company)} (${esc(m.city || 'NRW/Remote')}) · <b>${m.fit_score}</b> (${m.recommendation})\\n  ${m.url} · /analyze ${m.job_id}`);\n  }\n  return [{ json: { _no_alerts: false, text: lines.join('\\n') } }];\n}\n\nreturn matches.map((m) => ({\n  json: {\n    _no_alerts: false,\n    text: [\n      `[#${m.job_id}] <b>${esc(m.title)}</b> — ${esc(m.company)} (${esc(m.city || 'NRW/Remote')})`,\n      `Score <b>${m.fit_score}</b> · ${m.recommendation}`,\n      esc(m.summary),\n      `+ ${(m.matched || []).slice(0, 6).map(esc).join(', ') || '—'} / − ${(m.missing || []).slice(0, 6).map(esc).join(', ') || '—'}`,\n      m.url,\n      `/analyze ${m.job_id}`\n    ].join('\\n')\n  }\n}));"
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst metrics = staticData.sourceMetrics || {};\nconst rawMin = $env.ALERT_MIN_SCORE;\nconst minScore = (rawMin !== undefined && rawMin !== '') ? Number(rawMin) : 75;\nconst matches = [];\nconst dismissedIds = [];\n\nconst jobIdToSource = {};\nfor (const c of $('Cap LLM Evals Per Run').all()) {\n  if (c.json && c.json.job_id) {\n    jobIdToSource[String(c.json.job_id)] = String(c.json.source || 'ba');\n  }\n}\n\nfunction esc(s) {\n  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (!r.ok) continue;\n  const src = jobIdToSource[String(r.job_id)] || 'ba';\n  if (metrics[src]) metrics[src].scored_count += 1;\n\n  if (r.eligible === true && Number(r.fit_score) >= minScore) {\n    matches.push(r);\n    if (metrics[src]) metrics[src].notified_count += 1;\n  } else {\n    dismissedIds.push(Number(r.job_id));\n  }\n}\n\nmatches.sort((a, b) => Number(b.fit_score) - Number(a.fit_score));\nstaticData.sourceMetrics = metrics;\nstaticData.notifiedIds = matches.map((m) => Number(m.job_id));\nstaticData.dismissedIds = dismissedIds;\n\nif (matches.length === 0) {\n  return [{ json: { _no_alerts: true } }];\n}\n\nif (matches.length > 5) {\n  const lines = [`<b>Job Scout Digest (${matches.length} matches &gt;= ${minScore})</b>\\n`];\n  for (const m of matches.slice(0, 15)) {\n    lines.push(`• [#${m.job_id}] <b>${esc(m.title)}</b> — ${esc(m.company)} (${esc(m.city || 'NRW/Remote')}) · <b>${m.fit_score}</b> (${m.recommendation})\\n  ${m.url} · /analyze ${m.job_id}`);\n  }\n  return [{ json: { _no_alerts: false, text: lines.join('\\n') } }];\n}\n\nreturn matches.map((m) => ({\n  json: {\n    _no_alerts: false,\n    text: [\n      `[#${m.job_id}] <b>${esc(m.title)}</b> — ${esc(m.company)} (${esc(m.city || 'NRW/Remote')})`,\n      `Score <b>${m.fit_score}</b> · ${m.recommendation}`,\n      esc(m.summary),\n      `+ ${(m.matched || []).slice(0, 6).map(esc).join(', ') || '—'} / − ${(m.missing || []).slice(0, 6).map(esc).join(', ') || '—'}`,\n      m.url,\n      `/analyze ${m.job_id}`\n    ].join('\\n')\n  }\n}));"
       }
     },
     {
@@ -551,10 +531,186 @@
         224
       ],
       "parameters": {
-        "jsCode": "const s = $getWorkflowStaticData('global');\nreturn [{\n  json: {\n    notified_ids_json: JSON.stringify(s.notifiedIds || []),\n    dismissed_ids_json: JSON.stringify(s.dismissedIds || []),\n    fetched_count: Number(s.fetchedCount || 0),\n    new_count: Number(s.newCount || 0),\n    filtered_count: Number(s.filteredCount || 0),\n    duplicate_count: Number(s.duplicateCount || 0),\n    scored_count: Number(s.scoredCount || 0),\n    notified_count: Number(s.notifiedCount || 0),\n    http_error_count: Number(s.httpErrorCount || 0),\n    run_id: Number(s.runId)\n  }\n}];",
+        "jsCode": "const s = $getWorkflowStaticData('global');\nconst metrics = s.sourceMetrics || {};\nconst runs = Object.values(metrics).map((m) => {\n  const denom = Math.max(Number(m.total_requests || 0), Number(m.fetched_count || 0) + Number(m.http_error_count || 0), 1);\n  const errRate = Number(m.http_error_count || 0) / denom;\n  const degraded = Boolean(m.circuit_breaker_tripped) || (Number(m.http_error_count || 0) > 0 && errRate > 0.20);\n  return {\n    source: String(m.source),\n    status: degraded ? 'degraded' : 'completed',\n    fetched_count: Number(m.fetched_count || 0),\n    new_count: Number(m.new_count || 0),\n    filtered_count: Number(m.filtered_count || 0),\n    duplicate_count: Number(m.duplicate_count || 0),\n    scored_count: Number(m.scored_count || 0),\n    notified_count: Number(m.notified_count || 0),\n    http_error_count: Number(m.http_error_count || 0)\n  };\n});\n\nreturn [{\n  json: {\n    notified_ids_json: JSON.stringify(s.notifiedIds || []),\n    dismissed_ids_json: JSON.stringify(s.dismissedIds || []),\n    runs_json: JSON.stringify(runs),\n    active_sources: runs.map((r) => r.source),\n    run_started_at: s.runStartedAt || new Date().toISOString()\n  }\n}];",
         "language": "javaScript",
         "mode": "runOnceForAllItems"
       }
+    },
+    {
+      "id": "8b092828-a4c3-45f2-b003-6bfa1de10777",
+      "name": "Run Greenhouse Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        368
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YRUhQwcK7TG3fONa"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "boards",
+              "id": "boards",
+              "required": false,
+              "type": "array"
+            }
+          ],
+          "value": {
+            "boards": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).greenhouse || [] }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "c787486a-461f-4de3-9e36-f2df23989008",
+      "name": "Run Lever Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        512
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "5RMlauBuQbwymmky"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "boards",
+              "id": "boards",
+              "required": false,
+              "type": "array"
+            }
+          ],
+          "value": {
+            "boards": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).lever || [] }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "87531dd3-85df-4fef-96b1-4a7e0a4e2e90",
+      "name": "Run Personio Adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        752,
+        656
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gJOntywavwKM1PuN"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "boards",
+              "id": "boards",
+              "required": false,
+              "type": "array"
+            }
+          ],
+          "value": {
+            "boards": "={{ ($(\"Parse Sources JSON\").first().json.data || $(\"Parse Sources JSON\").first().json).personio || [] }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "242110bf-b138-4410-9cd5-b3b4f075ebb4",
+      "name": "Merge Adapter Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        976,
+        400
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 4
+      }
+    },
+    {
+      "id": "305a587b-e5a5-4605-9023-9e15b5f07e5e",
+      "name": "Check Source Health",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        3440,
+        224
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [ $(\"Prepare Run Summary\").first().json.active_sources ] }}"
+        },
+        "query": "WITH ranked AS (\n  SELECT\n    source, status, fetched_count, http_error_count,\n    ROW_NUMBER() OVER (PARTITION BY source ORDER BY started_at DESC) AS rn\n  FROM source_runs\n  WHERE source = ANY($1::text[])\n),\nagg AS (\n  SELECT\n    source,\n    COUNT(*) FILTER (WHERE rn <= 3) AS recent_runs,\n    COUNT(*) FILTER (WHERE rn <= 3 AND fetched_count = 0) AS zero_yield_runs,\n    MAX(CASE WHEN rn = 1 THEN status END) AS latest_status,\n    MAX(CASE WHEN rn = 1 THEN fetched_count END) AS latest_fetched,\n    MAX(CASE WHEN rn = 1 THEN http_error_count END) AS latest_errors\n  FROM ranked\n  WHERE rn <= 3\n  GROUP BY source\n)\nSELECT source, recent_runs, zero_yield_runs, latest_status, latest_fetched, latest_errors\nFROM agg\nWHERE (recent_runs >= 3 AND zero_yield_runs = 3)\n   OR latest_status = 'degraded'\n   OR (latest_errors > 0 AND latest_errors::float / GREATEST(latest_fetched + latest_errors, 1) > 0.20);",
+        "resource": "database"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "axLgoDv3pGJYAelk",
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "4fabcc9c-a952-4cda-8f68-b95ea77ca5f2",
+      "name": "Send Health Warning",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3664,
+        224
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        },
+        "chatId": "={{ $env.TELEGRAM_ALLOWED_USER_ID }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ \"[WARN] Source Adapter Degraded\\n\" + $input.all().map(i => \"• \" + i.json.source + \": status=\" + i.json.latest_status + \", fetched=\" + i.json.latest_fetched + \", errors=\" + i.json.latest_errors + \", zero_yield_streak=\" + i.json.zero_yield_runs + \"/\" + i.json.recent_runs).join(\"\\n\") }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "oYK7lqpszFexIwz1",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "webhookId": "5ed8c104-7740-4247-b5cd-bae10103588a"
     }
   ],
   "connections": {
@@ -607,39 +763,6 @@
         [
           {
             "node": "Parse Sources JSON",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Parse Sources JSON": {
-      "main": [
-        [
-          {
-            "node": "Start source_runs",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Start source_runs": {
-      "main": [
-        [
-          {
-            "node": "Run BA Adapter",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Run BA Adapter": {
-      "main": [
-        [
-          {
-            "node": "Pre-Filter & Classify Postings",
             "type": "main",
             "index": 0
           }
@@ -787,6 +910,109 @@
           }
         ]
       ]
+    },
+    "Parse Sources JSON": {
+      "main": [
+        [
+          {
+            "node": "Run BA Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Greenhouse Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Lever Adapter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Personio Adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run BA Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge Adapter Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Greenhouse Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge Adapter Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Run Lever Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge Adapter Results",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Run Personio Adapter": {
+      "main": [
+        [
+          {
+            "node": "Merge Adapter Results",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Merge Adapter Results": {
+      "main": [
+        [
+          {
+            "node": "Pre-Filter & Classify Postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Statuses & Finish Run": {
+      "main": [
+        [
+          {
+            "node": "Check Source Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Source Health": {
+      "main": [
+        [
+          {
+            "node": "Send Health Warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -796,6 +1022,19 @@
     "errorWorkflow": "g6qa4e5XqLAKtO9R"
   },
   "staticData": {
+    "global": {
+      "runId": "6",
+      "fetchedCount": 98,
+      "httpErrorCount": 0,
+      "newCount": 0,
+      "filteredCount": 0,
+      "duplicateCount": 0,
+      "scoredCount": 0,
+      "notifiedCount": 0,
+      "notifiedIds": [],
+      "dismissedIds": [],
+      "seedMode": false
+    },
     "node:Twice Daily Schedule": {
       "recurrenceRules": [
         null,
@@ -820,15 +1059,14 @@
         "2f7f7131-a291-4feb-b491-5ef2ec7c1e8d",
         "ec071d90-3086-4d60-a620-5b6ea71022cd",
         "178269f9-e06f-4a9a-840d-b37cd13b1806",
-        "2338d1e7-0a1c-40b6-8f97-1a53fc2fc626",
-        "226ec79b-8189-4878-95bd-95fdb3edcfaa"
+        "2338d1e7-0a1c-40b6-8f97-1a53fc2fc626"
       ],
       "description": "Applies cron jitter, loads candidate_profile.json & sources.json, and opens a source_runs row"
     }
   ],
-  "versionId": "f3b36007-952b-4a86-9c3b-a97293893a15",
-  "activeVersionId": "f3b36007-952b-4a86-9c3b-a97293893a15",
-  "versionCounter": 5,
+  "versionId": "3f332d5b-c72c-4445-8f85-6d3bb9b2e7e3",
+  "activeVersionId": "3f332d5b-c72c-4445-8f85-6d3bb9b2e7e3",
+  "versionCounter": 6,
   "triggerCount": 1,
   "sourceWorkflowId": null,
   "tags": [
@@ -860,7 +1098,7 @@
     }
   ],
   "versionMetadata": {
-    "name": "v1.0 Stage C verified",
-    "description": "Stage C verified: twice-daily schedule (07:10 & 18:40 Europe/Berlin), production-only cron jitter, BA ingestion, L1 dedup, LLM scoring cap, Telegram alerts, source_runs tracking."
+    "name": "v1.1 Multi-ATS & Health Alert",
+    "description": "Milestone 2 verified: wired BA, Greenhouse, Lever, and Personio adapters via Merge(4), per-source source_runs, L2 cross-source dedup, and Zero-Yield / >20% error-rate Telegram health alert."
   }
 }

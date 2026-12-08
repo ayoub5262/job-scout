@@ -1,0 +1,125 @@
+{
+  "updatedAt": "2026-12-08T15:05:31.006Z",
+  "createdAt": "2026-12-08T15:05:22.505Z",
+  "id": "Y4kEUIoFVDYyodJE",
+  "name": "Job Scout · Nightly TTL Cleanup",
+  "description": "Nightly GDPR 30-day storage retention job: nulls sanitized_markdown on non-matching postings older than 30 days via jobscout_ttl_cleanup() while preserving dedup hashes and saved/applied/blacklisted jobs.",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "d56d3ed4-0d28-48e7-9a7d-0f9921e23146",
+      "name": "Nightly Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 3,
+              "triggerAtMinute": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "eb658637-7fa9-40ce-b9d4-ceb7e972af5c",
+      "name": "Run GDPR 30-Day TTL Cleanup",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT jobscout_ttl_cleanup() AS purged_count;"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "axLgoDv3pGJYAelk",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Nightly Schedule": {
+      "main": [
+        [
+          {
+            "node": "Run GDPR 30-Day TTL Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "g6qa4e5XqLAKtO9R",
+    "timezone": "Europe/Berlin"
+  },
+  "staticData": {
+    "node:Nightly Schedule": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "versionId": "9f2de700-02ee-402c-949c-d4cd7646a361",
+  "activeVersionId": "9f2de700-02ee-402c-949c-d4cd7646a361",
+  "versionCounter": 2,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [
+    {
+      "updatedAt": "2026-12-07T21:34:48.352Z",
+      "createdAt": "2026-12-07T21:34:48.352Z",
+      "id": "WaTKbRzSAnNnqQSR",
+      "name": "jobscout"
+    }
+  ],
+  "shared": [
+    {
+      "updatedAt": "2026-12-08T15:05:22.508Z",
+      "createdAt": "2026-12-08T15:05:22.508Z",
+      "role": "workflow:owner",
+      "workflowId": "Y4kEUIoFVDYyodJE",
+      "projectId": "8Xb34z0HHuIhvCV3",
+      "project": {
+        "updatedAt": "2026-12-07T21:08:49.638Z",
+        "createdAt": "2026-12-07T20:52:01.679Z",
+        "id": "8Xb34z0HHuIhvCV3",
+        "name": "Ayoub Jebali <ayoub.jebali.2@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "5d5b1e75-09cf-448c-b3e8-d9c028e067ed"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "v1.0 Milestone 2 verified",
+    "description": "Milestone 2 verified: nightly 03:15 Europe/Berlin GDPR 30-day TTL cleanup calling jobscout_ttl_cleanup()."
+  }
+}

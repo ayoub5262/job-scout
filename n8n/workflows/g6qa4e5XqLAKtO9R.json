@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-07T21:51:44.907Z",
+  "updatedAt": "2026-12-08T15:04:15.998Z",
   "createdAt": "2026-12-07T21:33:56.826Z",
   "id": "g6qa4e5XqLAKtO9R",
   "name": "Job Scout · Error Handler",
@@ -98,7 +98,10 @@
   "settings": {
     "timezone": "Europe/Berlin",
     "executionOrder": "v1",
-    "availableInMCP": true
+    "availableInMCP": true,
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "staticData": null,
   "meta": {
@@ -108,7 +111,7 @@
   "nodeGroups": [],
   "versionId": "ccea69d1-90d5-4611-8dac-c1046270055d",
   "activeVersionId": "ccea69d1-90d5-4611-8dac-c1046270055d",
-  "versionCounter": 2,
+  "versionCounter": 3,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [

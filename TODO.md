@@ -90,3 +90,13 @@ Tracks implementation of [architecture.md](architecture.md) across Phase 1 (Mile
 - [x] Add 3 Agent skills: `analyze-job` (`/analyze <job_id>`), `draft-cover-letter` (`/coverletter <job_id>` with `references/cover_letter_style.md` & PII placeholders), and `blacklist-company` (`/blacklist <company>`)
 - [x] Connect native **n8n Agent Telegram channel** (`oYK7lqpszFexIwz1`, `accessMode: "private"`, `allowedUsers: ["5425985579"]`) — uses automatic `getUpdates` long-polling on localhost (no public webhook/tunnel required, no conflict with `Main Ingestion`'s stateless `sendMessage`)
 - [x] Verify `/analyze 105`, `/coverletter 105`, `/blacklist Test Probe Agency GmbH`, `"Mark job 104 as saved"` via `call_agent`, confirm `jobscout_hermes` RBAC denies `DELETE`/`DROP`, publish Agent (`bbbc884c-9c86-4f1d-90fe-b57fa3d540d0`), verify `@job_hunter_ayoub_bot` polling in n8n logs, and export all 12 active workflows (0 `pinData`)
+
+---
+
+## Phase 3 — High-ROI Enhancements & Portfolio Polish
+
+- [ ] **Application Pipeline & Follow-Up Reminders (`/applications`):** Add an `applied_at` timestamp column (or status transition timestamp) in PostgreSQL, a scoped read-only `Job Scout · Tool · List Applications` sub-workflow tool (`SELECT` `saved`/`applied` jobs via `jobscout_hermes`), an Agent skill for `/applications`, and a lightweight weekly n8n cron reminder for `applied` jobs older than 14 days
+- [ ] **Negative Facts & Anti-Slop Cover Letters:** Add an explicit `explicit_gaps` / `non_skills` array to `config/candidate_profile.example.json` and `config/candidate_profile.json`, and tighten `draft-cover-letter`'s `references/cover_letter_style.md` (≤ 220 words, require 2 concrete project metrics, ban echoing job-ad buzzwords)
+- [ ] **BA Germany-Wide Remote Query Mode:** Add optional `homeoffice=prozentual_80` remote query support in `config/sources.json` and `Job Scout · Sub · BA Adapter` (`sEsWVdx369L8MzMn`) alongside NRW commute queries
+- [ ] **CV Bullet Tailoring Skill (`/tailorcv <job_id>`):** Add a 4th Agent skill on `Job Scout Assistant` (`ye4RkPhx8JEkLfKm`) using existing `get_job_and_evaluation` + `get_candidate_profile` tools to rewrite 2–3 project bullets tailored to `#job_id` without fabricating experience
+- [ ] **Portfolio & Repo Security Polish:** Add `SECURITY.md` (documenting prompt-injection isolation, least-privilege DB RBAC, GDPR 30-day TTL, and `§ 44b Abs. 3 UrhG` TDM compliance) and a GitHub Actions CI workflow running `gitleaks` secret scanning + JSON/SQL validation on `config/` and `db/init/`
